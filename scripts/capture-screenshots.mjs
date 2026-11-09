@@ -24,18 +24,6 @@ const GAMES = {
     await page.keyboard.press('Enter'); // JUGAR
     await page.waitForTimeout(3000); // gameplay en curso
   },
-  // FoxStar (three.js, DOM text real)
-  madkoding: async (page) => {
-    await page.waitForTimeout(1500);
-    await page.keyboard.press('Enter'); // iniciar partida
-    await page.waitForTimeout(2500);
-    await page.keyboard.down('Space');
-    await page.keyboard.down('ArrowLeft');
-    await page.waitForTimeout(400);
-    await page.keyboard.up('Space');
-    await page.keyboard.up('ArrowLeft');
-    await page.waitForTimeout(600);
-  },
   // DAFTRUN: ?level=...&play=1 entra al modo juego pero el mundo arranca
   // congelado en t=0 hasta el primer gesto (click/SPACE arranca la música).
   pabloprx: async (page) => {
