@@ -2,10 +2,11 @@ import Phaser from "phaser";
 import { MetaProgress } from "../store/MetaProgress";
 import { AudioManager } from "../audio/AudioManager";
 import { SettingsPanel } from "../ui/SettingsPanel";
-import { scaleFactor, scaledFont } from "../core/layout";
+import { scaleFactor } from "../core/layout";
 import { MobileBootstrap } from "../systems/MobileBootstrap";
 import { RotateOverlay } from "../systems/RotateOverlay";
 import { MENU } from "../core/Constants";
+import { VISUAL_TOKENS } from "../ui/VisualTokens";
 
 /**
  * Catalog of weapons the player can pick from in the menu. Keep the IDs in
@@ -55,14 +56,13 @@ const REQUIRED_PICKS = 2;
 const CARD_WIDTH = 180;
 const CARD_HEIGHT = 160;
 const CARD_GAP = 18;
-const CARD_BORDER_COLOR_DEFAULT = 0x00ffff;
-const CARD_BORDER_COLOR_SELECTED = 0x00ff66;
-const CARD_BG_COLOR = 0x101830;
-const CARD_TEXT_NAME = "#00ffff";
-const CARD_TEXT_DAMAGE = "#ffffff";
-const CARD_TEXT_DESC = "#888888";
-const CARD_TEXT_NAME_SELECTED = "#00ff66";
-const CARD_TEXT_DIM = "#446688";
+const CARD_BORDER_COLOR_DEFAULT = 0x17304a;
+const CARD_BORDER_COLOR_SELECTED = 0x35f2ff;
+const CARD_BG_COLOR = 0x10182b;
+const CARD_TEXT_NAME = VISUAL_TOKENS.text;
+const CARD_TEXT_DAMAGE = VISUAL_TOKENS.amber;
+const CARD_TEXT_DESC = VISUAL_TOKENS.mutedText;
+const CARD_TEXT_NAME_SELECTED = VISUAL_TOKENS.cyan;
 
 export class MenuScene extends Phaser.Scene {
   /** Cards currently flipped to "selected" — grows up to REQUIRED_PICKS. */
@@ -144,10 +144,10 @@ export class MenuScene extends Phaser.Scene {
 
   private drawSettingsButton(width: number, height: number, s: number): void {
     const btn = this.add
-      .text(width - Math.round(90 * s), height - Math.round(30 * s), "[ SETTINGS ]", {
-        fontFamily: "monospace",
-        fontSize: scaledFont(14, s),
-        color: "#00ffff",
+      .text(width - Math.round(90 * s), height - Math.round(30 * s), "Settings", {
+        fontFamily: VISUAL_TOKENS.fontMono,
+        fontSize: `${Math.max(12, Math.round(14 * s))}px`,
+        color: VISUAL_TOKENS.cyan,
       })
       .setOrigin(0.5)
       .setInteractive({ useHandCursor: true });
@@ -175,9 +175,10 @@ export class MenuScene extends Phaser.Scene {
 
   private drawTitle(width: number, height: number, s: number): void {
     const titleStyle: Phaser.Types.GameObjects.Text.TextStyle = {
-      fontFamily: "monospace",
-      fontSize: scaledFont(44, s),
-      color: "#00ffff",
+      fontFamily: VISUAL_TOKENS.fontHeading,
+      fontSize: `${Math.max(28, Math.round(48 * s))}px`,
+      fontStyle: "bold",
+      color: VISUAL_TOKENS.text,
       align: "center",
     };
 
@@ -185,17 +186,17 @@ export class MenuScene extends Phaser.Scene {
       .text(width / 2, height * 0.18, "NEON DRIFT", titleStyle)
       .setOrigin(0.5);
 
-    title.setShadow(0, 0, "#00ffff", Math.round(16 * s), true, true);
+    title.setShadow(0, 0, VISUAL_TOKENS.cyan, Math.round(16 * s), true, true);
 
     this.add
       .text(
         width / 2,
         height * 0.18 + Math.round(32 * s),
-        "SELECT 2 WEAPONS",
+        "Choose two weapons",
         {
-          fontFamily: "monospace",
-          fontSize: scaledFont(14, s),
-          color: "#ff00ff",
+          fontFamily: VISUAL_TOKENS.fontMono,
+          fontSize: `${Math.max(12, Math.round(14 * s))}px`,
+          color: VISUAL_TOKENS.mutedText,
           align: "center",
         },
       )
@@ -240,18 +241,19 @@ export class MenuScene extends Phaser.Scene {
     hit.setOrigin(0.5);
 
     const nameText = this.add
-      .text(x, y - Math.round(50 * s), data.name, {
-        fontFamily: "monospace",
-        fontSize: scaledFont(18, s),
+      .text(x, y - Math.round(46 * s), data.name, {
+        fontFamily: VISUAL_TOKENS.fontHeading,
+        fontSize: `${Math.max(15, Math.round(19 * s))}px`,
+        fontStyle: "bold",
         color: CARD_TEXT_NAME,
         align: "center",
       })
       .setOrigin(0.5);
 
     const damageText = this.add
-      .text(x, y - Math.round(20 * s), `DMG ${data.damage}`, {
-        fontFamily: "monospace",
-        fontSize: scaledFont(13, s),
+      .text(x, y - Math.round(16 * s), `DMG ${data.damage}`, {
+        fontFamily: VISUAL_TOKENS.fontMono,
+        fontSize: `${Math.max(12, Math.round(13 * s))}px`,
         color: CARD_TEXT_DAMAGE,
         align: "center",
       })
@@ -259,19 +261,19 @@ export class MenuScene extends Phaser.Scene {
 
     const descText = this.add
       .text(x, y + Math.round(18 * s), data.description, {
-        fontFamily: "monospace",
-        fontSize: scaledFont(11, s),
+        fontFamily: VISUAL_TOKENS.fontHeading,
+        fontSize: `${Math.max(12, Math.round(12 * s))}px`,
         color: CARD_TEXT_DESC,
         align: "center",
         wordWrap: { width: cardW - Math.round(16 * s) },
       })
       .setOrigin(0.5);
 
-    const idLabel = this.add
-      .text(x, y + Math.round(56 * s), data.id, {
-        fontFamily: "monospace",
-        fontSize: scaledFont(9, s),
-        color: CARD_TEXT_DIM,
+    const stateLabel = this.add
+      .text(x, y + Math.round(52 * s), "SELECT", {
+        fontFamily: VISUAL_TOKENS.fontMono,
+        fontSize: `${Math.max(12, Math.round(11 * s))}px`,
+        color: VISUAL_TOKENS.mutedText,
         align: "center",
       })
       .setOrigin(0.5);
@@ -290,15 +292,15 @@ export class MenuScene extends Phaser.Scene {
       this.applyCardVisual(data.id);
     });
 
-    return { hit, nameText, damageText, descText, idLabel };
+    return { hit, nameText, damageText, descText, stateLabel };
   }
 
   private drawInstruction(width: number, height: number, s: number): void {
     this.instructionText = this.add
       .text(width / 2, height * 0.78, "", {
-        fontFamily: "monospace",
-        fontSize: scaledFont(14, s),
-        color: "#ffaa00",
+        fontFamily: VISUAL_TOKENS.fontHeading,
+        fontSize: `${Math.max(12, Math.round(14 * s))}px`,
+        color: VISUAL_TOKENS.amber,
         align: "center",
       })
       .setOrigin(0.5);
@@ -309,16 +311,17 @@ export class MenuScene extends Phaser.Scene {
   private drawStartHint(width: number, height: number, s: number): void {
     this.startHint = this.add
       .text(width / 2, height * 0.85, "", {
-        fontFamily: "monospace",
+        fontFamily: VISUAL_TOKENS.fontHeading,
         fontSize: `${Math.max(MENU.START_HINT_MIN_FONT_PX, Math.round(20 * s))}px`,
-        color: "#ff00ff",
-        backgroundColor: "#101830",
+        fontStyle: "bold",
+        color: VISUAL_TOKENS.text,
+        backgroundColor: VISUAL_TOKENS.panel,
         padding: { x: 24, y: 16 },
         align: "center",
       })
       .setOrigin(0.5);
 
-    this.startHint.setShadow(0, 0, "#ff00ff", Math.round(8 * s), true, true);
+    this.startHint.setShadow(0, 0, VISUAL_TOKENS.cyan, Math.round(8 * s), true, true);
     this.startHint.setInteractive({ useHandCursor: true });
     this.startHint.on("pointerdown", () => this.tryStartRun());
     this.refreshStartHint();
@@ -328,8 +331,8 @@ export class MenuScene extends Phaser.Scene {
     const totalCoins = MetaProgress.load().coins;
     this.add
       .text(width / 2, height - Math.round(40 * s), `Total coins: ${totalCoins}`, {
-        fontFamily: "monospace",
-        fontSize: scaledFont(14, s),
+        fontFamily: VISUAL_TOKENS.fontMono,
+        fontSize: `${Math.max(12, Math.round(14 * s))}px`,
         color: "#ffd700",
         align: "center",
       })
@@ -401,23 +404,28 @@ export class MenuScene extends Phaser.Scene {
     if (isSelected) {
       refs.hit.setFillStyle(CARD_BG_COLOR, 1);
       refs.nameText.setColor(CARD_TEXT_NAME_SELECTED);
+      refs.stateLabel.setText("SELECTED").setColor(VISUAL_TOKENS.cyan);
     } else {
       refs.hit.setFillStyle(CARD_BG_COLOR, 0.9);
       refs.nameText.setColor(CARD_TEXT_NAME);
+      refs.stateLabel.setText("SELECT").setColor(VISUAL_TOKENS.mutedText);
     }
   }
 
   private refreshInstruction(): void {
     const remaining = REQUIRED_PICKS - this.selectedIds.length;
     if (remaining === 0) {
-      this.instructionText.setText("Locked in: " + this.selectedIds.join(" + "));
-      this.instructionText.setColor("#00ff66");
+      const names = this.selectedIds.map((id) =>
+        WEAPON_CATALOG.find((weapon) => weapon.id === id)?.name ?? id,
+      );
+      this.instructionText.setText("Ready: " + names.join(" + "));
+      this.instructionText.setColor(VISUAL_TOKENS.cyan);
     } else if (remaining === 1) {
       this.instructionText.setText("Pick 1 more weapon");
-      this.instructionText.setColor("#ffaa00");
+      this.instructionText.setColor(VISUAL_TOKENS.amber);
     } else {
       this.instructionText.setText(`Pick ${remaining} weapons`);
-      this.instructionText.setColor("#ffaa00");
+      this.instructionText.setColor(VISUAL_TOKENS.amber);
     }
   }
 
@@ -449,5 +457,5 @@ interface WeaponCardRefs {
   nameText: Phaser.GameObjects.Text;
   damageText: Phaser.GameObjects.Text;
   descText: Phaser.GameObjects.Text;
-  idLabel: Phaser.GameObjects.Text;
+  stateLabel: Phaser.GameObjects.Text;
 }

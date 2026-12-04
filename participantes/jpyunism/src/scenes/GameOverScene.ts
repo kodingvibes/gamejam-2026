@@ -4,6 +4,7 @@ import { scaleFactor, scaledFont } from "../core/layout";
 import { GAME_OVER, LAYOUT } from "../core/Constants";
 import { MobileBootstrap } from "../systems/MobileBootstrap";
 import { RotateOverlay } from "../systems/RotateOverlay";
+import { VISUAL_HEX, VISUAL_TOKENS } from "../ui/VisualTokens";
 
 export interface GameOverData {
   runCoins?: number;
@@ -103,35 +104,36 @@ export class GameOverScene extends Phaser.Scene {
     // Title
     const title = this.add
       .text(width / 2, Math.round(100 * s), "GAME OVER", {
-        fontFamily: "monospace",
+        fontFamily: VISUAL_TOKENS.fontHeading,
+        fontStyle: "bold",
         fontSize: scaledFont(56, s),
-        color: "#ff00ff",
+        color: VISUAL_TOKENS.coral,
       })
       .setOrigin(0.5);
-    title.setShadow(0, 0, "#ff00ff", Math.round(18 * s), true, true);
+    title.setShadow(0, 0, VISUAL_TOKENS.tank, Math.round(18 * s), true, true);
 
     // Run summary
     this.add
       .text(width / 2, Math.round(200 * s), `Wave reached: ${this.waveReached}`, {
-        fontFamily: "monospace",
+        fontFamily: VISUAL_TOKENS.fontMono,
         fontSize: scaledFont(20, s),
-        color: "#ffffff",
+        color: VISUAL_TOKENS.text,
       })
       .setOrigin(0.5);
 
     this.add
       .text(width / 2, Math.round(232 * s), `Level reached: ${this.levelReached}`, {
-        fontFamily: "monospace",
+        fontFamily: VISUAL_TOKENS.fontMono,
         fontSize: scaledFont(20, s),
-        color: "#ffffff",
+        color: VISUAL_TOKENS.text,
       })
       .setOrigin(0.5);
 
     this.add
       .text(width / 2, Math.round(264 * s), `Coins this run: ${this.runCoins}`, {
-        fontFamily: "monospace",
+        fontFamily: VISUAL_TOKENS.fontMono,
         fontSize: scaledFont(20, s),
-        color: "#ffd700",
+        color: VISUAL_TOKENS.amber,
       })
       .setOrigin(0.5);
 
@@ -142,9 +144,9 @@ export class GameOverScene extends Phaser.Scene {
         Math.round(296 * s),
         `Total coins: ${MetaProgress.load().coins}`,
         {
-          fontFamily: "monospace",
+          fontFamily: VISUAL_TOKENS.fontMono,
           fontSize: scaledFont(18, s),
-          color: "#ffd700",
+          color: VISUAL_TOKENS.amber,
         },
       )
       .setOrigin(0.5);
@@ -168,16 +170,16 @@ export class GameOverScene extends Phaser.Scene {
       () => this.toggleShop(),
     );
 
-    // Bottom hint
-    this.add
+    // Bottom hint (hidden on short screens where actions fill the frame).
+    if (height >= 520) this.add
       .text(
         width / 2,
         height - Math.round(40 * s),
         "Tip: spend coins in the shop to make future runs easier.",
         {
-          fontFamily: "monospace",
+          fontFamily: VISUAL_TOKENS.fontMono,
           fontSize: scaledFont(12, s),
-          color: "#888888",
+          color: VISUAL_TOKENS.mutedText,
           align: "center",
         },
       )
@@ -195,14 +197,14 @@ export class GameOverScene extends Phaser.Scene {
     const buttonW = Math.max(180, Math.round(GAME_OVER.ACTION_W * s));
     const buttonH = Math.max(LAYOUT.TOUCH_TARGET_MIN_PX, Math.round(44 * s));
     const bg = this.add
-      .rectangle(width / 2, y, buttonW, buttonH, GAME_OVER.SHOP_BG, 0.72)
-      .setStrokeStyle(1, GAME_OVER.SHOP_BORDER, 0.85)
+      .rectangle(width / 2, y, buttonW, buttonH, VISUAL_HEX.panel, 0.9)
+      .setStrokeStyle(1, VISUAL_HEX.cyan, 0.6)
       .setInteractive({ useHandCursor: true });
     this.add
       .text(width / 2, y, `${label}   [${shortcut}]`, {
-        fontFamily: "monospace",
+        fontFamily: VISUAL_TOKENS.fontMono,
         fontSize: `${Math.max(14, Math.round(16 * s))}px`,
-        color: "#00ffff",
+        color: VISUAL_TOKENS.cyan,
       })
       .setOrigin(0.5);
     bg.on("pointerdown", action);
@@ -268,7 +270,7 @@ export class GameOverScene extends Phaser.Scene {
 
     const header = this.add
       .text(0, Math.round(-150 * s), "SHOP — spend coins on permanent upgrades", {
-        fontFamily: "monospace",
+        fontFamily: VISUAL_TOKENS.fontMono,
         fontSize: scaledFont(16, s),
         color: "#00ffff",
         align: "center",
@@ -278,9 +280,9 @@ export class GameOverScene extends Phaser.Scene {
 
     const data = MetaProgress.load();
     const lineStyle: Phaser.Types.GameObjects.Text.TextStyle = {
-      fontFamily: "monospace",
+      fontFamily: VISUAL_TOKENS.fontMono,
       fontSize: scaledFont(14, s),
-      color: "#ffffff",
+      color: VISUAL_TOKENS.text,
       align: "center",
     };
 
@@ -314,7 +316,7 @@ export class GameOverScene extends Phaser.Scene {
 
     const status = this.add
       .text(0, Math.round(110 * s), "Tap an upgrade to buy — ESC or Close", {
-        fontFamily: "monospace",
+        fontFamily: VISUAL_TOKENS.fontMono,
         fontSize: scaledFont(12, s),
         color: "#888888",
       })
@@ -328,7 +330,7 @@ export class GameOverScene extends Phaser.Scene {
       .setInteractive({ useHandCursor: true });
     const closeLabel = this.add
       .text(0, closeY, "Close  [ESC]", {
-        fontFamily: "monospace",
+        fontFamily: VISUAL_TOKENS.fontMono,
         fontSize: Math.max(14, Math.round(14 * s)) + "px",
         color: "#00ffff",
       })

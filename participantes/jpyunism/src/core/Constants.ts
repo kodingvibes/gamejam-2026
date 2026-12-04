@@ -7,7 +7,7 @@
 export const GAME = {
   WIDTH: 1280,
   HEIGHT: 960,
-  BG_COLOR: "#0a0a0f",
+  BG_COLOR: "#070b18",
 } as const;
 
 // ─── Responsive Layout ─────────────────────────────────────────────────

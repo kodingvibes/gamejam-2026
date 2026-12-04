@@ -80,7 +80,7 @@ test.describe("touch-only run flow", () => {
     const cardGap = 18 * s;
     const choices = 3;
     const totalH = choices * cardH + (choices - 1) * cardGap;
-    const top = height / 2 - totalH / 2 + 20 * s;
+    const top = height / 2 - totalH / 2 + 20 * s + (height < 520 ? 60 : 0);
     await page.mouse.click(width / 2, top + cardH / 2);
     await expect.poll(async () => (await snapshot(page)).paused).toBe(false);
     expect((await snapshot(page)).powerUps.length).toBe(1);

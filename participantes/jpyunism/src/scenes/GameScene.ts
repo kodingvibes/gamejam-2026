@@ -23,6 +23,7 @@ import { VirtualJoystick } from "../systems/VirtualJoystick";
 import { FireButton } from "../systems/FireButton";
 import { MobileBootstrap } from "../systems/MobileBootstrap";
 import { RotateOverlay } from "../systems/RotateOverlay";
+import { VISUAL_HEX } from "../ui/VisualTokens";
 import type { TestSceneSnapshot } from "../testing/TestBridge";
 import { CombatVfx } from "../systems/CombatVfx";
 import { loadSettings } from "../systems/SettingsStore";
@@ -532,7 +533,7 @@ export class GameScene extends Phaser.Scene {
     this.bgGrid = grid;
     grid.setScrollFactor(0);
     grid.setDepth(-10);
-    grid.lineStyle(1, 0x00ffff, 0.03);
+    grid.lineStyle(1, VISUAL_HEX.grid, 0.16);
 
     const { width, height } = this.scale;
     const step = 40;

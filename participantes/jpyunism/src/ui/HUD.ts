@@ -3,122 +3,76 @@ import { Player } from "../entities/Player";
 import { Weapon } from "../weapons/Weapon";
 import { WaveManager } from "../systems/WaveManager";
 import { LevelUpManager } from "../systems/LevelUpManager";
-import { scaleFactor, scaledFont } from "../core/layout";
-import { HUD as HUD_CONST, LAYOUT } from "../core/Constants";
+import { HUD as HUD_CONST } from "../core/Constants";
+import { getHUDLayout, type HUDLayout, type Rect } from "./HUDLayout";
+import { VISUAL_HEX, VISUAL_TOKENS } from "./VisualTokens";
 
-/**
- * A simple horizontal bar (background + fill) with a label on top. Owns its
- * own GameObjects and exposes a `setPercent()` that just repaints the fill
- * without recreating anything per frame.
- */
+/** A horizontal fill bar with no label; labels are laid out separately. */
 class Bar {
   public readonly bg: Phaser.GameObjects.Graphics;
   public readonly fill: Phaser.GameObjects.Graphics;
-  public readonly label: Phaser.GameObjects.Text;
 
   constructor(
     scene: Phaser.Scene,
-    x: number,
-    y: number,
-    width: number,
-    height: number,
+    private readonly rect: Rect,
     bgColor: number,
-    fillColor: number,
-    labelText: string,
-    labelColor: string,
+    private fillColor: number,
     depth: number,
   ) {
     this.bg = scene.add.graphics();
     this.bg.fillStyle(bgColor, 1);
-    this.bg.fillRect(x, y, width, height);
+    this.bg.fillRect(rect.x, rect.y, rect.w, rect.h);
     this.bg.setScrollFactor(0);
     this.bg.setDepth(depth);
 
     this.fill = scene.add.graphics();
     this.fill.setScrollFactor(0);
     this.fill.setDepth(depth + 1);
-
-    this.label = scene.add.text(x, y - 14, labelText, {
-      fontFamily: "monospace",
-      fontSize: "11px",
-      color: labelColor,
-    });
-    this.label.setScrollFactor(0);
-    this.label.setDepth(depth + 2);
-
-    // Cache geometry so repaint is allocation-free.
-    (this.fill as unknown as { _barX: number })._barX = x;
-    (this.fill as unknown as { _barY: number })._barY = y;
-    (this.fill as unknown as { _barW: number })._barW = width;
-    (this.fill as unknown as { _barH: number })._barH = height;
-    (this.fill as unknown as { _color: number })._color = fillColor;
   }
 
   public setPercent(pct: number): void {
-    const g = this.fill;
-    g.clear();
-    if (pct <= 0) {
-      return;
-    }
-    const x = (g as unknown as { _barX: number })._barX;
-    const y = (g as unknown as { _barY: number })._barY;
-    const w = (g as unknown as { _barW: number })._barW;
-    const h = (g as unknown as { _barH: number })._barH;
-    const color = (g as unknown as { _color: number })._color;
-    g.fillStyle(color, 1);
-    g.fillRect(x, y, Math.max(1, Math.floor(w * pct)), h);
+    this.fill.clear();
+    if (pct <= 0) return;
+    this.fill.fillStyle(this.fillColor, 1);
+    this.fill.fillRect(
+      this.rect.x,
+      this.rect.y,
+      Math.max(1, Math.floor(this.rect.w * Math.min(1, pct))),
+      this.rect.h,
+    );
   }
 
-  public setLabel(text: string): void {
-    this.label.setText(text);
+  public setColor(color: number): void {
+    this.fillColor = color;
   }
 
   public destroy(): void {
     this.bg.destroy();
     this.fill.destroy();
-    this.label.destroy();
   }
 }
 
-/**
- * One weapon slot in the bottom HUD. Renders the weapon's display name plus
- * a thin cooldown bar that fills as the cooldown progresses, so the player
- * can see at a glance when the gun will fire next.
- */
 class WeaponSlot {
-  private readonly x: number;
-  private readonly y: number;
-  private readonly width: number;
-  private readonly height: number;
-
   private bg!: Phaser.GameObjects.Graphics;
   private border!: Phaser.GameObjects.Graphics;
   private nameLabel!: Phaser.GameObjects.Text;
-  private emptyLabel!: Phaser.GameObjects.Text;
+  private hintLabel!: Phaser.GameObjects.Text;
   private cooldownBar!: Bar;
-
-  private lastWeaponName: string = "";
-  private lastCooldownPct: number = -1;
+  private lastWeaponName = "";
+  private lastCooldownPct = -1;
   private lastActive: boolean | null = null;
   private readonly hit: Phaser.GameObjects.Zone;
 
   constructor(
     scene: Phaser.Scene,
-    x: number,
-    y: number,
-    width: number,
-    height: number,
-    index: number,
+    private readonly rect: Rect,
+    fontSize: number,
+    private readonly index: number,
     onSelect: (index: number) => void,
   ) {
-    this.x = x;
-    this.y = y;
-    this.width = width;
-    this.height = height;
-
     this.bg = scene.add.graphics();
-    this.bg.fillStyle(0x000000, 0.6);
-    this.bg.fillRect(x, y, width, height);
+    this.bg.fillStyle(VISUAL_HEX.panel, VISUAL_TOKENS.panelAlpha);
+    this.bg.fillRect(rect.x, rect.y, rect.w, rect.h);
     this.bg.setScrollFactor(0);
     this.bg.setDepth(900);
 
@@ -126,59 +80,49 @@ class WeaponSlot {
     this.border.setScrollFactor(0);
     this.border.setDepth(901);
 
-    this.nameLabel = scene.add.text(x + width / 2, y + 14, "—", {
-      fontFamily: "monospace",
-      fontSize: "12px",
-      color: "#cccccc",
-    });
-    this.nameLabel.setOrigin(0.5, 0.5);
-    this.nameLabel.setScrollFactor(0);
-    this.nameLabel.setDepth(903);
+    this.nameLabel = scene.add
+      .text(rect.x + rect.w / 2, rect.y + rect.h * 0.38, "", {
+        fontFamily: VISUAL_TOKENS.fontMono,
+        fontSize: fontSize + "px",
+        color: VISUAL_TOKENS.text,
+      })
+      .setOrigin(0.5)
+      .setScrollFactor(0)
+      .setDepth(903);
 
-    this.emptyLabel = scene.add.text(x + width / 2, y + height / 2, "—", {
-      fontFamily: "monospace",
-      fontSize: "16px",
-      color: "#555555",
-    });
-    this.emptyLabel.setOrigin(0.5, 0.5);
-    this.emptyLabel.setScrollFactor(0);
-    this.emptyLabel.setDepth(902);
+    this.hintLabel = scene.add
+      .text(rect.x + rect.w / 2, rect.y + rect.h * 0.68, "", {
+        fontFamily: VISUAL_TOKENS.fontMono,
+        fontSize: Math.max(12, fontSize - 1) + "px",
+        color: VISUAL_TOKENS.mutedText,
+      })
+      .setOrigin(0.5)
+      .setScrollFactor(0)
+      .setDepth(903);
 
     this.cooldownBar = new Bar(
       scene,
-      x + 8,
-      y + height - 8,
-      width - 16,
-      3,
-      0x111122,
-      0x00ffff,
-      "",
-      "#888888",
+      {
+        x: rect.x + 8,
+        y: rect.y + rect.h - 6,
+        w: rect.w - 16,
+        h: Math.max(3, Math.round(HUD_CONST.COOLDOWN_BAR_H)),
+      },
+      HUD_CONST.COOLDOWN_BAR_BG,
+      VISUAL_HEX.cyan,
       902,
     );
 
     this.hit = scene.add
-      .zone(
-        x + width / 2,
-        y + height / 2,
-        Math.max(LAYOUT.TOUCH_TARGET_MIN_PX, width),
-        Math.max(LAYOUT.TOUCH_TARGET_MIN_PX, height),
-      )
+      .zone(rect.x + rect.w / 2, rect.y + rect.h / 2, rect.w, rect.h)
       .setScrollFactor(0)
       .setDepth(904)
       .setInteractive({ useHandCursor: true });
     this.hit.on("pointerdown", () => {
-      if (this.lastActive !== true) {
-        onSelect(index);
-      }
+      if (this.lastActive !== true) onSelect(this.index);
     });
   }
 
-  /**
-   * Refresh the slot. `active` toggles the border color so the player sees
-   * which gun is firing. `forceRefresh` redraws even when nothing changed
-   * (used when the active index flipped).
-   */
   public update(
     weapon: Weapon | undefined,
     active: boolean,
@@ -188,43 +132,37 @@ class WeaponSlot {
     if (active !== this.lastActive || forceRefresh) {
       this.lastActive = active;
       this.border.clear();
-      this.border.lineStyle(active ? 3 : 2, active ? 0x00ffff : 0x444444, 1);
-      this.border.strokeRect(this.x, this.y, this.width, this.height);
+      this.border.lineStyle(active ? 3 : 1, active ? VISUAL_HEX.cyan : VISUAL_HEX.muted, active ? 1 : 0.7);
+      this.border.strokeRect(this.rect.x, this.rect.y, this.rect.w, this.rect.h);
+      this.hintLabel.setText(active ? "ACTIVE" : "TAP TO SWITCH");
+      this.hintLabel.setColor(active ? VISUAL_TOKENS.cyan : VISUAL_TOKENS.mutedText);
     }
 
     if (!weapon) {
       if (this.lastWeaponName !== "") {
         this.lastWeaponName = "";
-        this.nameLabel.setText("");
-        this.emptyLabel.setVisible(true);
+        this.nameLabel.setText("EMPTY");
+        this.hintLabel.setText("");
         this.cooldownBar.setPercent(0);
         this.lastCooldownPct = -1;
       }
       return;
     }
 
-    const displayName = weapon.getDisplayName();
+    const displayName = weapon.getDisplayName().toUpperCase();
     if (displayName !== this.lastWeaponName) {
       this.lastWeaponName = displayName;
-      this.emptyLabel.setVisible(false);
       this.nameLabel.setText(displayName);
-      this.nameLabel.setColor(active ? "#ffffff" : "#cccccc");
+      this.nameLabel.setColor(active ? VISUAL_TOKENS.text : VISUAL_TOKENS.mutedText);
     }
 
-    // Cooldown progress: 1.0 means "ready to fire", 0.0 means "just fired".
     let pct = 1;
     if (weapon.cooldown > 0) {
-      pct = Math.max(
-        0,
-        Math.min(1, (time - weapon.lastFiredAt) / weapon.cooldown),
-      );
+      pct = Math.max(0, Math.min(1, (time - weapon.lastFiredAt) / weapon.cooldown));
     }
     if (Math.abs(pct - this.lastCooldownPct) > 0.01 || forceRefresh) {
       this.lastCooldownPct = pct;
-      // Re-tint the cooldown bar to match the active state when it changes.
-      const tint = active ? 0x00ffff : 0x888888;
-      const g = this.cooldownBar.fill;
-      (g as unknown as { _color: number })._color = tint;
+      this.cooldownBar.setColor(active ? VISUAL_HEX.cyan : VISUAL_HEX.muted);
       this.cooldownBar.setPercent(pct);
     }
   }
@@ -234,7 +172,7 @@ class WeaponSlot {
     this.bg.destroy();
     this.border.destroy();
     this.nameLabel.destroy();
-    this.emptyLabel.destroy();
+    this.hintLabel.destroy();
     this.cooldownBar.destroy();
   }
 }
@@ -244,380 +182,292 @@ export interface HUDOptions {
   onPauseRequested?: () => void;
 }
 
-/**
- * Heads-up display rendered on top of the play area. Every element uses
- * `setScrollFactor(0)` so the HUD stays fixed in screen space while the
- * camera follows the player through the 1280x960 arena.
- *
- * Layout:
- *   - Top-left  : HP + Shield bars with labels
- *   - Top-center: Coins (gold)
- *   - Top-right : Wave / Level info
- *   - Bottom    : Weapon slots (up to 2)
- *
- * Update flow: `update(player, wave, level, time)` is called once per frame
- * from `GameScene.update()`. We mutate existing GameObjects (no per-frame
- * allocations) to keep the HUD cheap.
- */
 export class HUD {
   private scene: Phaser.Scene;
+  private readonly options: HUDOptions;
+  private layout!: HUDLayout;
+
   private leftPanel!: Phaser.GameObjects.Graphics;
+  private rightPanel!: Phaser.GameObjects.Graphics;
+  private weaponPanel!: Phaser.GameObjects.Graphics;
+  private hpText!: Phaser.GameObjects.Text;
+  private shieldText!: Phaser.GameObjects.Text;
   private hpBar!: Bar;
   private shieldBar!: Bar;
-
   private coinsLabel!: Phaser.GameObjects.Text;
-  private waveWarningLabel!: Phaser.GameObjects.Text;
-
-  private rightPanel!: Phaser.GameObjects.Graphics;
   private waveLabel!: Phaser.GameObjects.Text;
   private levelLabel!: Phaser.GameObjects.Text;
-  private killsLabel!: Phaser.GameObjects.Text;
+  private hordeLabel!: Phaser.GameObjects.Text;
   private xpBar!: Bar;
-
-  private weaponPanel!: Phaser.GameObjects.Graphics;
-  private weaponSlots: WeaponSlot[] = [];
-  private buffLabels: Phaser.GameObjects.Text[] = [];
-  private buffStartX: number = 0;
-  private buffStartY: number = 0;
-  private lastBuffSignature: string = "";
-
-  // Cached previous values so the HUD only repaints what changed.
-  private lastHp: number = -1;
-  private lastShield: number = -1;
-  private lastCoins: number = -1;
-  private lastWave: number = -1;
-  private lastLevel: number = -1;
-  private lastKillsRequired: number = -1;
-  private lastKillsThisLevel: number = -1;
-  private lastActiveWeaponIndex: number = -1;
-
-  /** Coin count the scene pokes when loot drops. HUD re-reads this. */
-  public coins: number = 0;
-
-  /** Mute toggle button. */
-  private muteBtn!: Phaser.GameObjects.Text;
-
+  private muteBg!: Phaser.GameObjects.Graphics;
+  private muteLabel!: Phaser.GameObjects.Text;
+  private muteHit!: Phaser.GameObjects.Zone;
+  private pauseBg!: Phaser.GameObjects.Graphics;
   private pauseLabel!: Phaser.GameObjects.Text;
   private pauseHit!: Phaser.GameObjects.Zone;
-  private readonly options: HUDOptions;
+  private weaponSlots: WeaponSlot[] = [];
+  private buffLabels: Phaser.GameObjects.Text[] = [];
 
-  /** Resize handler reference for cleanup. */
+  private lastHp = -1;
+  private lastShield = -1;
+  private lastCoins = -1;
+  private lastWave = -1;
+  private lastLevel = -1;
+  private lastXpPct = -1;
+  private lastActiveWeaponIndex = -1;
+  private lastBuffSignature = "";
+  private lastHordeText = "";
+
+  public coins = 0;
   private resizeHandler: ((gameSize: Phaser.Structs.Size) => void) | null = null;
 
   constructor(scene: Phaser.Scene, options: HUDOptions = {}) {
     this.scene = scene;
     this.options = options;
     this.buildLayout(scene.scale.width, scene.scale.height);
-
-    // Subscribe to resize events
-    this.resizeHandler = (gameSize: Phaser.Structs.Size) => {
-      this.buildLayout(gameSize.width, gameSize.height);
-    };
+    this.resizeHandler = (gameSize) => this.buildLayout(gameSize.width, gameSize.height);
     scene.scale.on("resize", this.resizeHandler);
   }
 
-  /**
-   * Rebuilds all HUD elements for the given dimensions.
-   * Called on construction and on every scale.resize event.
-   */
-  private buildLayout(width: number, height: number): void {
-    const s = scaleFactor(width);
+  private button(
+    rect: Rect,
+    label: string,
+    fontSize: number,
+    depth: number,
+  ): { bg: Phaser.GameObjects.Graphics; text: Phaser.GameObjects.Text; hit: Phaser.GameObjects.Zone } {
+    const bg = this.scene.add.graphics();
+    bg.fillStyle(VISUAL_HEX.panel, 0.9);
+    bg.fillRect(rect.x, rect.y, rect.w, rect.h);
+    bg.lineStyle(1, VISUAL_HEX.cyan, 0.55);
+    bg.strokeRect(rect.x, rect.y, rect.w, rect.h);
+    bg.setScrollFactor(0);
+    bg.setDepth(depth);
 
-    // Destroy existing elements if this is a rebuild
-    if (this.leftPanel) {
-      this.leftPanel.destroy();
-      this.hpBar.destroy();
-      this.shieldBar.destroy();
-      this.coinsLabel.destroy();
-      this.waveWarningLabel.destroy();
-      this.rightPanel.destroy();
-      this.waveLabel.destroy();
-      this.levelLabel.destroy();
-      this.killsLabel.destroy();
-      this.xpBar.destroy();
-      this.weaponPanel.destroy();
-      for (const slot of this.weaponSlots) {
-        slot.destroy();
-      }
-      this.weaponSlots = [];
-      for (const label of this.buffLabels) {
-        label.destroy();
-      }
-      this.buffLabels = [];
-      this.lastBuffSignature = "";
-      this.muteBtn.destroy();
-      this.pauseLabel.destroy();
-      this.pauseHit.destroy();
-    }
-
-    // ---------- Top-left HP + Shield ----------
-    const PANEL_X = Math.round(10 * s);
-    const PANEL_Y = Math.round(10 * s);
-    const PANEL_W = Math.round(200 * s);
-    const PANEL_H = Math.round(70 * s);
-    const BAR_X = PANEL_X + Math.round(10 * s);
-    const BAR_W = PANEL_W - Math.round(20 * s);
-    const HP_BAR_Y = PANEL_Y + Math.round(22 * s);
-    const SHIELD_BAR_Y = PANEL_Y + Math.round(46 * s);
-    const BAR_HEIGHT = Math.max(6, Math.round(14 * s));
-
-    this.leftPanel = this.scene.add.graphics();
-    this.leftPanel.fillStyle(0x000000, 0.55);
-    this.leftPanel.fillRect(PANEL_X, PANEL_Y, PANEL_W, PANEL_H);
-    this.leftPanel.lineStyle(1, 0x00ffff, 0.6);
-    this.leftPanel.strokeRect(PANEL_X, PANEL_Y, PANEL_W, PANEL_H);
-    this.leftPanel.setScrollFactor(0);
-    this.leftPanel.setDepth(900);
-    this.buffStartX = PANEL_X;
-    this.buffStartY =
-      PANEL_Y + PANEL_H + Math.round(HUD_CONST.BUFF_LABEL_Y_OFFSET * s);
-
-    this.hpBar = new Bar(
-      this.scene,
-      BAR_X,
-      HP_BAR_Y,
-      BAR_W,
-      BAR_HEIGHT,
-      0x220000,
-      0xff3344,
-      "HP 100/100",
-      "#ff4444",
-      901,
-    );
-    this.shieldBar = new Bar(
-      this.scene,
-      BAR_X,
-      SHIELD_BAR_Y,
-      BAR_W,
-      BAR_HEIGHT,
-      0x001a33,
-      0x44aaff,
-      "SHIELD 50/50",
-      "#44aaff",
-      901,
-    );
-
-    // ---------- Top-center Coins ----------
-    this.coinsLabel = this.scene.add.text(width / 2, Math.round(14 * s), "Coins: 0", {
-      fontFamily: "monospace",
-      fontSize: scaledFont(14, s),
-      color: "#ffd700",
-      stroke: "#553300",
-      strokeThickness: 2,
-    });
-    this.coinsLabel.setOrigin(0.5, 0);
-    this.coinsLabel.setScrollFactor(0);
-    this.coinsLabel.setDepth(903);
-
-    this.waveWarningLabel = this.scene.add
-      .text(width / 2, Math.max(76, Math.round(84 * s)), "", {
-        fontFamily: "monospace",
-        fontSize: scaledFont(22, s),
-        color: "#ffaa00",
-        stroke: "#301800",
-        strokeThickness: 3,
+    const text = this.scene.add
+      .text(rect.x + rect.w / 2, rect.y + rect.h / 2, label, {
+        fontFamily: VISUAL_TOKENS.fontMono,
+        fontSize: fontSize + "px",
+        color: VISUAL_TOKENS.mutedText,
       })
       .setOrigin(0.5)
       .setScrollFactor(0)
-      .setDepth(904)
-      .setVisible(false);
+      .setDepth(depth + 1);
 
-    // ---------- Top-right Wave / Level ----------
-    const RT_W = Math.round(180 * s);
-    const RT_H = Math.round(50 * s);
-    const RT_X = width - RT_W - Math.round(10 * s);
-    const RT_Y = Math.round(10 * s);
+    const hit = this.scene.add
+      .zone(rect.x + rect.w / 2, rect.y + rect.h / 2, rect.w, rect.h)
+      .setScrollFactor(0)
+      .setDepth(depth + 2)
+      .setInteractive({ useHandCursor: true });
+    return { bg, text, hit };
+  }
 
-    this.rightPanel = this.scene.add.graphics();
-    this.rightPanel.fillStyle(0x000000, 0.55);
-    this.rightPanel.fillRect(RT_X, RT_Y, RT_W, RT_H);
-    this.rightPanel.lineStyle(1, 0xff00ff, 0.6);
-    this.rightPanel.strokeRect(RT_X, RT_Y, RT_W, RT_H);
-    this.rightPanel.setScrollFactor(0);
-    this.rightPanel.setDepth(900);
+  private destroyBuilt(): void {
+    this.leftPanel?.destroy();
+    this.rightPanel?.destroy();
+    this.weaponPanel?.destroy();
+    this.hpText?.destroy();
+    this.shieldText?.destroy();
+    this.hpBar?.destroy();
+    this.shieldBar?.destroy();
+    this.coinsLabel?.destroy();
+    this.waveLabel?.destroy();
+    this.levelLabel?.destroy();
+    this.hordeLabel?.destroy();
+    this.xpBar?.destroy();
+    this.muteBg?.destroy();
+    this.muteLabel?.destroy();
+    this.muteHit?.destroy();
+    this.pauseBg?.destroy();
+    this.pauseLabel?.destroy();
+    this.pauseHit?.destroy();
+    for (const label of this.buffLabels) label.destroy();
+    this.buffLabels = [];
+    for (const slot of this.weaponSlots) slot.destroy();
+    this.weaponSlots = [];
+  }
 
-    this.waveLabel = this.scene.add.text(RT_X + Math.round(8 * s), RT_Y + Math.round(6 * s), "Wave: 0", {
-      fontFamily: "monospace",
-      fontSize: scaledFont(12, s),
-      color: "#ff00ff",
-    });
-    this.waveLabel.setScrollFactor(0);
-    this.waveLabel.setDepth(903);
+  private buildLayout(width: number, height: number): void {
+    this.destroyBuilt();
+    const layout = getHUDLayout(width, height);
+    this.layout = layout;
+    const { fonts } = layout;
 
-    this.levelLabel = this.scene.add.text(RT_X + Math.round(8 * s), RT_Y + Math.round(22 * s), "Level: 1", {
-      fontFamily: "monospace",
-      fontSize: scaledFont(12, s),
-      color: "#00ffff",
-    });
-    this.levelLabel.setScrollFactor(0);
-    this.levelLabel.setDepth(903);
+    const panelStyle = (rect: Rect): Phaser.GameObjects.Graphics => {
+      const g = this.scene.add.graphics();
+      g.fillStyle(VISUAL_HEX.panel, VISUAL_TOKENS.panelAlpha);
+      g.fillRect(rect.x, rect.y, rect.w, rect.h);
+      g.lineStyle(1, VISUAL_HEX.cyan, VISUAL_TOKENS.borderAlpha);
+      g.strokeRect(rect.x, rect.y, rect.w, rect.h);
+      g.setScrollFactor(0);
+      g.setDepth(HUD_CONST.DEPTH_BG);
+      return g;
+    };
 
-    this.killsLabel = this.scene.add.text(RT_X + RT_W - Math.round(8 * s), RT_Y + Math.round(6 * s), "0/10", {
-      fontFamily: "monospace",
-      fontSize: scaledFont(11, s),
-      color: "#cccccc",
-    });
-    this.killsLabel.setOrigin(1, 0);
-    this.killsLabel.setScrollFactor(0);
-    this.killsLabel.setDepth(903);
+    this.leftPanel = panelStyle(layout.leftPanel);
+    this.rightPanel = panelStyle(layout.rightPanel);
+    this.weaponPanel = panelStyle(layout.weaponPanel);
 
-    // XP bar
-    this.xpBar = new Bar(
-      this.scene,
-      RT_X + Math.round(8 * s),
-      RT_Y + Math.round(38 * s),
-      RT_W - Math.round(16 * s),
-      Math.max(3, Math.round(6 * s)),
-      0x222244,
-      0x00ff66,
-      "",
-      "#00ff66",
-      903,
-    );
-    this.xpBar.bg.setScrollFactor(0);
-    this.xpBar.fill.setScrollFactor(0);
+    this.hpText = this.scene.add
+      .text(layout.hpLabel.x, layout.hpLabel.y, "HP 100/100", {
+        fontFamily: VISUAL_TOKENS.fontMono,
+        fontSize: fonts.hud + "px",
+        color: VISUAL_TOKENS.text,
+      })
+      .setScrollFactor(0)
+      .setDepth(HUD_CONST.DEPTH_LABEL);
+    this.shieldText = this.scene.add
+      .text(layout.shieldLabel.x, layout.shieldLabel.y, "SHIELD 50/50", {
+        fontFamily: VISUAL_TOKENS.fontMono,
+        fontSize: fonts.hud + "px",
+        color: VISUAL_TOKENS.cyan,
+      })
+      .setScrollFactor(0)
+      .setDepth(HUD_CONST.DEPTH_LABEL);
 
-    // ---------- Bottom weapon slots ----------
-    const SLOT_W = Math.round(100 * s);
-    const SLOT_H = Math.round(40 * s);
-    const SLOT_GAP = Math.round(10 * s);
-    const SLOTS_TOTAL_W = SLOT_W * 2 + SLOT_GAP;
-    const SLOTS_X = (width - SLOTS_TOTAL_W) / 2;
-    const SLOTS_Y = height - Math.round(50 * s);
+    this.hpBar = new Bar(this.scene, layout.hpBar, 0x2a1118, VISUAL_HEX.coral, 901);
+    this.shieldBar = new Bar(this.scene, layout.shieldBar, 0x0c2433, VISUAL_HEX.cyan, 901);
+    this.hpBar.setPercent(1);
+    this.shieldBar.setPercent(1);
 
-    this.weaponPanel = this.scene.add.graphics();
-    this.weaponPanel.fillStyle(0x000000, 0.4);
-    this.weaponPanel.fillRect(
-      SLOTS_X - Math.round(6 * s),
-      SLOTS_Y - Math.round(6 * s),
-      SLOTS_TOTAL_W + Math.round(12 * s),
-      SLOT_H + Math.round(12 * s),
-    );
-    this.weaponPanel.setScrollFactor(0);
-    this.weaponPanel.setDepth(900);
+    this.coinsLabel = this.scene.add
+      .text(layout.coinsText.x + layout.coinsText.w / 2, layout.coinsText.y, "COINS 0", {
+        fontFamily: VISUAL_TOKENS.fontMono,
+        fontSize: fonts.hud + "px",
+        color: "#ffd700",
+      })
+      .setOrigin(0.5, 0)
+      .setScrollFactor(0)
+      .setDepth(HUD_CONST.DEPTH_LABEL);
 
-    for (let i = 0; i < 2; i++) {
-      const slotX = SLOTS_X + i * (SLOT_W + SLOT_GAP);
-      const slot = new WeaponSlot(
-        this.scene,
-        slotX,
-        SLOTS_Y,
-        SLOT_W,
-        SLOT_H,
-        i,
-        (index) => this.options.onWeaponSlot?.(index),
-      );
-      this.weaponSlots.push(slot);
-    }
-
-    // ── Mute toggle (top-right corner, above wave panel) ──
-    this.muteBtn = this.scene.add
-      .text(width - Math.round(10 * s), RT_Y, this.scene.sound.mute ? "[UNMUTE]" : "[MUTE]", {
-        fontFamily: "monospace",
-        fontSize: scaledFont(11, s),
-        color: "#888888",
+    this.waveLabel = this.scene.add
+      .text(layout.waveText.x, layout.waveText.y, "WAVE 1", {
+        fontFamily: VISUAL_TOKENS.fontMono,
+        fontSize: fonts.wave + "px",
+        color: VISUAL_TOKENS.text,
+      })
+      .setScrollFactor(0)
+      .setDepth(HUD_CONST.DEPTH_LABEL);
+    this.levelLabel = this.scene.add
+      .text(layout.waveText.x + layout.waveText.w, layout.waveText.y, "LV 1", {
+        fontFamily: VISUAL_TOKENS.fontMono,
+        fontSize: fonts.wave + "px",
+        color: VISUAL_TOKENS.cyan,
       })
       .setOrigin(1, 0)
       .setScrollFactor(0)
-      .setDepth(903)
-      .setInteractive({ useHandCursor: true });
-    this.muteBtn.on("pointerdown", () => {
-      this.scene.sound.mute = !this.scene.sound.mute;
-      this.muteBtn.setText(this.scene.sound.mute ? "[UNMUTE]" : "[MUTE]");
-    });
-
-    // Dedicated pause target, separated from mute and the settings panel.
-    this.pauseLabel = this.scene.add
-      .text(width / 2, HUD_CONST.PAUSE_BUTTON_Y, "[ PAUSE ]", {
-        fontFamily: "monospace",
-        fontSize: scaledFont(12, s),
-        color: "#888888",
+      .setDepth(HUD_CONST.DEPTH_LABEL);
+    this.hordeLabel = this.scene.add
+      .text(layout.hordeText.x, layout.hordeText.y, "HORDE 25s", {
+        fontFamily: VISUAL_TOKENS.fontMono,
+        fontSize: fonts.small + "px",
+        color: VISUAL_TOKENS.mutedText,
       })
-      .setOrigin(0.5)
       .setScrollFactor(0)
       .setDepth(HUD_CONST.DEPTH_LABEL);
-    this.pauseHit = this.scene.add
-      .zone(
-        width / 2,
-        HUD_CONST.PAUSE_BUTTON_Y,
-        HUD_CONST.PAUSE_BUTTON_W,
-        LAYOUT.TOUCH_TARGET_MIN_PX,
-      )
-      .setScrollFactor(0)
-      .setDepth(HUD_CONST.DEPTH_LABEL + 1)
-      .setInteractive({ useHandCursor: true });
+
+    this.xpBar = new Bar(
+      this.scene,
+      layout.xpBar,
+      HUD_CONST.XP_BAR_BG,
+      HUD_CONST.XP_BAR_FILL,
+      903,
+    );
+    this.xpBar.setPercent(0);
+
+    const pause = this.button(layout.pause, "PAUSE", fonts.pause, HUD_CONST.DEPTH_LABEL);
+    this.pauseBg = pause.bg;
+    this.pauseLabel = pause.text;
+    this.pauseHit = pause.hit;
+    this.pauseLabel.setColor(VISUAL_TOKENS.cyan);
     this.pauseHit.on("pointerdown", () => this.options.onPauseRequested?.());
+
+    const mute = this.button(
+      layout.mute,
+      this.scene.sound.mute ? "ON" : "MUTE",
+      fonts.small,
+      HUD_CONST.DEPTH_LABEL,
+    );
+    this.muteBg = mute.bg;
+    this.muteLabel = mute.text;
+    this.muteHit = mute.hit;
+    this.muteHit.on("pointerdown", () => {
+      this.scene.sound.mute = !this.scene.sound.mute;
+      this.muteLabel.setText(this.scene.sound.mute ? "ON" : "MUTE");
+      this.muteLabel.setColor(this.scene.sound.mute ? VISUAL_TOKENS.mutedText : VISUAL_TOKENS.text);
+    });
+
+    for (let i = 0; i < 2; i++) {
+      this.weaponSlots.push(
+        new WeaponSlot(
+          this.scene,
+          layout.weaponSlots[i],
+          fonts.slot,
+          i,
+          (index) => this.options.onWeaponSlot?.(index),
+        ),
+      );
+    }
   }
 
-  /**
-   * Per-frame HUD refresh. Only rewrites the underlying Graphics/Text
-   * objects whose source values have actually changed since the last frame,
-   * so the common "nothing changed" frame is effectively a no-op.
-   */
   public update(
     player: Player,
     waveManager: WaveManager,
     levelUpManager: LevelUpManager,
     time: number,
   ): void {
-    // ---- HP ----
     const hpInt = Math.round(player.hp);
     if (hpInt !== this.lastHp) {
       this.lastHp = hpInt;
-      const pct = Math.max(0, Math.min(1, player.hpPercent));
-      this.hpBar.setPercent(pct);
-      this.hpBar.setLabel(`HP ${hpInt}/${player.maxHp}`);
+      this.hpBar.setPercent(player.hpPercent);
+      this.hpText.setText("HP " + hpInt + "/" + player.maxHp);
     }
 
-    // ---- Shield ----
     const shieldInt = Math.round(player.shield);
     if (shieldInt !== this.lastShield) {
       this.lastShield = shieldInt;
-      const pct = Math.max(0, Math.min(1, player.shieldPercent));
-      this.shieldBar.setPercent(pct);
-      this.shieldBar.setLabel(`SHIELD ${shieldInt}/${player.maxShield}`);
+      this.shieldBar.setPercent(player.shieldPercent);
+      this.shieldText.setText("SHIELD " + shieldInt + "/" + player.maxShield);
     }
 
-    // ---- Coins ----
     if (this.coins !== this.lastCoins) {
       this.lastCoins = this.coins;
-      this.coinsLabel.setText(`Coins: ${this.coins}`);
+      this.coinsLabel.setText("COINS " + this.coins);
     }
 
-    // ---- Wave / Level ----
     if (waveManager.currentWave !== this.lastWave) {
       this.lastWave = waveManager.currentWave;
-      this.waveLabel.setText(`Wave: ${waveManager.currentWave}`);
-    }
-
-    if (waveManager.isHordeWarningActive) {
-      const seconds = Math.max(1, Math.ceil(waveManager.nextHordeInMs / 1000));
-      this.waveWarningLabel.setText(`HORDE INCOMING ${seconds}`);
-      this.waveWarningLabel.setVisible(true);
-    } else {
-      this.waveWarningLabel.setVisible(false);
+      this.waveLabel.setText("WAVE " + waveManager.currentWave);
     }
     if (levelUpManager.level !== this.lastLevel) {
       this.lastLevel = levelUpManager.level;
-      this.levelLabel.setText(`Level: ${levelUpManager.level}`);
-    }
-    if (
-      levelUpManager.killsThisLevel !== this.lastKillsThisLevel ||
-      levelUpManager.killsRequired !== this.lastKillsRequired
-    ) {
-      this.lastKillsThisLevel = levelUpManager.killsThisLevel;
-      this.lastKillsRequired = levelUpManager.killsRequired;
-      this.killsLabel.setText(
-        `${levelUpManager.killsThisLevel}/${levelUpManager.killsRequired}`,
-      );
-      // XP bar fill
-      const xpPct = levelUpManager.killsRequired > 0
-        ? levelUpManager.killsThisLevel / levelUpManager.killsRequired
-        : 0;
-      this.xpBar.setPercent(Math.min(1, xpPct));
+      this.levelLabel.setText("LV " + levelUpManager.level);
     }
 
-    // ---- Active power-ups (names and seconds, never internal IDs) ----
+    const seconds = Math.max(0, Math.ceil(waveManager.nextHordeInMs / 1000));
+    const hordeText = waveManager.isHordeActive
+      ? "HORDE ACTIVE"
+      : waveManager.isHordeWarningActive
+        ? "HORDE INCOMING " + seconds + "s"
+        : "HORDE " + seconds + "s";
+    if (hordeText !== this.lastHordeText) {
+      this.lastHordeText = hordeText;
+      this.hordeLabel.setText(hordeText);
+      this.hordeLabel.setColor(
+        waveManager.isHordeWarningActive || waveManager.isHordeActive
+          ? VISUAL_TOKENS.amber
+          : VISUAL_TOKENS.mutedText,
+      );
+    }
+
+    const xpPct =
+      levelUpManager.killsRequired > 0
+        ? Math.min(1, levelUpManager.killsThisLevel / levelUpManager.killsRequired)
+        : 0;
+    if (Math.abs(xpPct - this.lastXpPct) > 0.005) {
+      this.lastXpPct = xpPct;
+      this.xpBar.setPercent(xpPct);
+    }
+
     const activeBuffs = levelUpManager
       .getActivePowerUps(time)
       .slice(0, HUD_CONST.BUFF_MAX_VISIBLE);
@@ -626,33 +476,28 @@ export class HUD {
         const clock = buff.permanent
           ? "permanent"
           : String(Math.ceil((buff.remainingMs ?? 0) / 1000));
-        return `${buff.id}:${clock}`;
+        return buff.id + ":" + clock;
       })
       .join("|");
     if (buffSignature !== this.lastBuffSignature) {
       this.lastBuffSignature = buffSignature;
-      const buffFont = Math.max(
-        HUD_CONST.BUFF_MIN_FONT_PX,
-        Math.round(
-          HUD_CONST.BUFF_FONT_SIZE * scaleFactor(this.scene.scale.width),
-        ),
-      );
+      const rowH = Math.max(16, Math.round(HUD_CONST.BUFF_ROW_H * this.layout.scale));
       while (this.buffLabels.length < activeBuffs.length) {
-        const label = this.scene.add
-          .text(
-            this.buffStartX,
-            this.buffStartY +
-              this.buffLabels.length * HUD_CONST.BUFF_ROW_H,
-            "",
-            {
-              fontFamily: "monospace",
-              fontSize: `${buffFont}px`,
-              color: "#00ffff",
-            },
-          )
-          .setScrollFactor(0)
-          .setDepth(HUD_CONST.DEPTH_LABEL);
-        this.buffLabels.push(label);
+        this.buffLabels.push(
+          this.scene.add
+            .text(
+              this.layout.buffOrigin.x,
+              this.layout.buffOrigin.y + this.buffLabels.length * rowH,
+              "",
+              {
+                fontFamily: VISUAL_TOKENS.fontMono,
+                fontSize: this.layout.fonts.buff + "px",
+                color: VISUAL_TOKENS.cyan,
+              },
+            )
+            .setScrollFactor(0)
+            .setDepth(HUD_CONST.DEPTH_LABEL),
+        );
       }
       for (let i = 0; i < this.buffLabels.length; i++) {
         const label = this.buffLabels[i];
@@ -661,61 +506,29 @@ export class HUD {
           label.setVisible(false);
           continue;
         }
-        const seconds = Math.ceil((buff.remainingMs ?? 0) / 1000);
         label.setVisible(true);
-        label.setColor(buff.permanent ? "#00ff66" : "#00ffff");
+        label.setColor(buff.permanent ? VISUAL_TOKENS.cyan : VISUAL_TOKENS.amber);
         label.setText(
           buff.permanent
-            ? `${buff.name}  ∞`
-            : `${buff.name}  ${seconds}s`,
+            ? buff.name + "  ∞"
+            : buff.name + "  " + Math.ceil((buff.remainingMs ?? 0) / 1000) + "s",
         );
       }
     }
 
-    // ---- Weapon slots ----
     const activeIdx = player.activeWeaponIndex;
     const activeChanged = activeIdx !== this.lastActiveWeaponIndex;
-    if (activeChanged) {
-      this.lastActiveWeaponIndex = activeIdx;
-    }
+    if (activeChanged) this.lastActiveWeaponIndex = activeIdx;
     for (let i = 0; i < this.weaponSlots.length; i++) {
-      const slot = this.weaponSlots[i];
-      const weapon: Weapon | undefined = player.weapons[i];
-      slot.update(weapon, i === activeIdx, time, activeChanged);
+      this.weaponSlots[i].update(player.weapons[i], i === activeIdx, time, activeChanged);
     }
   }
 
-  /**
-   * Tear-down. The HUD owns several GameObjects; the scene's `shutdown`
-   * event normally destroys its children for us, but we expose destroy
-   * in case the caller wants it.
-   */
   public destroy(): void {
     if (this.resizeHandler) {
       this.scene.scale.off("resize", this.resizeHandler);
       this.resizeHandler = null;
     }
-    this.leftPanel?.destroy();
-    this.hpBar?.destroy();
-    this.shieldBar?.destroy();
-    this.coinsLabel?.destroy();
-    this.waveWarningLabel?.destroy();
-    this.rightPanel?.destroy();
-    this.waveLabel?.destroy();
-    this.levelLabel?.destroy();
-    this.killsLabel?.destroy();
-    this.xpBar?.destroy();
-    this.weaponPanel?.destroy();
-    for (const label of this.buffLabels) {
-      label.destroy();
-    }
-    this.buffLabels = [];
-    this.pauseLabel?.destroy();
-    this.pauseHit?.destroy();
-    for (const slot of this.weaponSlots) {
-      slot.destroy();
-    }
-    this.weaponSlots = [];
-    this.muteBtn?.destroy();
+    this.destroyBuilt();
   }
 }

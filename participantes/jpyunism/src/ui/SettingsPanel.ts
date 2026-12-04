@@ -2,6 +2,7 @@ import Phaser from "phaser";
 import { AudioManager } from "../audio/AudioManager";
 import { AudioSettings } from "../store/AudioSettings";
 import { scaleFactor, scaledFont } from "../core/layout";
+import { VISUAL_HEX, VISUAL_TOKENS } from "./VisualTokens";
 import { SETTINGS } from "../core/Constants";
 import { loadSettings, saveSettings } from "../systems/SettingsStore";
 
@@ -30,9 +31,9 @@ import { loadSettings, saveSettings } from "../systems/SettingsStore";
  *   - `destroy()` — same as `hide()` but also releases the debounce timer
  */
 
-const PANEL_BG_COLOR = 0x10102a;
+const PANEL_BG_COLOR = VISUAL_HEX.panel;
 const PANEL_BG_ALPHA = 0.95;
-const PANEL_STROKE_COLOR = 0x00ffff;
+const PANEL_STROKE_COLOR = VISUAL_HEX.cyan;
 
 const SLIDER_PADDING_X = 40;
 const SLIDER_TRACK_HEIGHT = 6;
@@ -129,7 +130,7 @@ export class SettingsPanel {
 
     // Title.
     const title = this.scene.add.text(0, -PANEL_HEIGHT / 2 + Math.round(28 * s), "SETTINGS", {
-      fontFamily: "monospace",
+      fontFamily: VISUAL_TOKENS.fontMono,
       fontSize: scaledFont(18, s),
       color: TITLE_COLOR,
     });
@@ -183,7 +184,7 @@ export class SettingsPanel {
       Math.round(SLIDER_Y * s) - Math.round(26 * s),
       "VOLUME",
       {
-        fontFamily: "monospace",
+        fontFamily: VISUAL_TOKENS.fontMono,
         fontSize: scaledFont(12, s),
         color: VOLUME_LABEL_COLOR,
       },
@@ -197,7 +198,7 @@ export class SettingsPanel {
       Math.round(SLIDER_Y * s) - Math.round(26 * s),
       `${Math.round(initialVol * 100)}%`,
       {
-        fontFamily: "monospace",
+        fontFamily: VISUAL_TOKENS.fontMono,
         fontSize: scaledFont(12, s),
         color: VALUE_LABEL_COLOR,
       },
@@ -240,7 +241,7 @@ export class SettingsPanel {
     container.add(muteBtn);
 
     const muteLabel = this.scene.add.text(0, Math.round(MUTE_BTN_Y * s), "[ MUTE ]", {
-      fontFamily: "monospace",
+      fontFamily: VISUAL_TOKENS.fontMono,
       fontSize: scaledFont(14, s),
       color: MUTE_LABEL_COLOR,
     });
@@ -279,7 +280,7 @@ export class SettingsPanel {
       Math.round(SETTINGS.SHAKE_BTN_Y * s),
       "",
       {
-        fontFamily: "monospace",
+        fontFamily: VISUAL_TOKENS.fontMono,
         fontSize: scaledFont(12, s),
         color: "#ffffff",
       },
@@ -309,7 +310,7 @@ export class SettingsPanel {
       -PANEL_HEIGHT / 2 + Math.round(54 * s),
       "T toggles shake  ·  ESC to close",
       {
-        fontFamily: "monospace",
+        fontFamily: VISUAL_TOKENS.fontMono,
         fontSize: scaledFont(11, s),
         color: "#888888",
       },

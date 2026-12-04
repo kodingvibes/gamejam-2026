@@ -1,6 +1,7 @@
 import Phaser from "phaser";
 import { PowerUpOption } from "../systems/LevelUpManager";
 import { scaleFactor, scaledFont } from "../core/layout";
+import { VISUAL_TOKENS } from "./VisualTokens";
 
 /**
  * Modal power-up selection panel. Pauses the scene (caller's responsibility),
@@ -34,24 +35,27 @@ export class PowerUpSelect {
       container.setScrollFactor(0);
 
       // Backdrop.
+      const compact = height < 520;
+      const yOffset = compact ? 60 : 0;
       const overlay = scene.add.rectangle(
         width / 2,
         height / 2,
         width,
         height,
         0x000000,
-        0.7,
+        compact ? 0.96 : 0.82,
       );
       overlay.setScrollFactor(0);
 
       // Title.
       const title = scene.add.text(
         width / 2,
-        height / 2 - Math.round(200 * s),
+        height / 2 - Math.round(200 * s) + yOffset,
         `LEVEL ${level} — Pick a power-up`,
         {
-          fontFamily: "monospace",
-          fontSize: scaledFont(26, s),
+          fontFamily: VISUAL_TOKENS.fontHeading,
+          fontStyle: "bold",
+          fontSize: scaledFont(compact ? 20 : 26, s),
           color: "#00ffff",
           stroke: "#003344",
           strokeThickness: 3,
@@ -66,7 +70,7 @@ export class PowerUpSelect {
         height / 2 - Math.round(165 * s),
         `Tap a card or press 1-${choices.length}`,
         {
-          fontFamily: "monospace",
+          fontFamily: VISUAL_TOKENS.fontMono,
           fontSize: scaledFont(12, s),
           color: "#888888",
         },
@@ -79,7 +83,7 @@ export class PowerUpSelect {
       const cardH = Math.round(90 * s);
       const cardGap = Math.round(18 * s);
       const totalH = choices.length * cardH + (choices.length - 1) * cardGap;
-      const top = height / 2 - totalH / 2 + Math.round(20 * s);
+      const top = height / 2 - totalH / 2 + Math.round(20 * s) + yOffset;
       const left = width / 2 - cardW / 2;
 
       const palette = [0x00ffff, 0xff00ff, 0xffd700];
@@ -106,7 +110,7 @@ export class PowerUpSelect {
         border.setScrollFactor(0);
 
         const keyLabel = scene.add.text(left + Math.round(16 * s), y + cardH / 2, `[${i + 1}]`, {
-          fontFamily: "monospace",
+          fontFamily: VISUAL_TOKENS.fontMono,
           fontSize: scaledFont(22, s),
           color: "#" + accent.toString(16).padStart(6, "0"),
         });
@@ -118,7 +122,7 @@ export class PowerUpSelect {
           y + Math.round(28 * s),
           choice.name,
           {
-            fontFamily: "monospace",
+            fontFamily: VISUAL_TOKENS.fontMono,
             fontSize: scaledFont(18, s),
             color: "#ffffff",
           },
@@ -131,7 +135,7 @@ export class PowerUpSelect {
           y + Math.round(58 * s),
           choice.description,
           {
-            fontFamily: "monospace",
+            fontFamily: VISUAL_TOKENS.fontMono,
             fontSize: scaledFont(12, s),
             color: "#aaaaaa",
           },
