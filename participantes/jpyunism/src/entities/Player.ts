@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import { Weapon } from "../weapons/Weapon";
+import { fireShotPattern } from "../weapons/ShotPattern";
 import { playWeaponSfx } from "../audio/WeaponSfx";
 import { resolveAim, resolveMovement, type Vec2 } from "../core/InputVector";
 import { computePowerUpStats, type PowerUpBaseStats } from "../systems/PowerUpStacking";
@@ -191,7 +192,12 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     if (!weapon.canFire(time)) {
       return;
     }
-    weapon.fire(this.scene, this.x, this.y, this.aimAngle);
+    const tripleShotActive = this.scene.data.get("triple-shot-active") === true;
+    fireShotPattern(
+      (angle) => weapon.fire(this.scene, this.x, this.y, angle),
+      this.aimAngle,
+      tripleShotActive,
+    );
     weapon.lastFiredAt = time;
     this.shotsFired += 1;
     playWeaponSfx(this.scene, weapon.name);

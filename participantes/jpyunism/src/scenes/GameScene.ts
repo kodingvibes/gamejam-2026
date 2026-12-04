@@ -384,6 +384,7 @@ export class GameScene extends Phaser.Scene {
         y: this.player.y,
         hp: this.player.hp,
         shield: this.player.shield,
+        maxShield: this.player.maxShield,
         aimAngle: this.player.aimAngle,
         weaponIndex: this.player.activeWeaponIndex,
         weaponIds: this.player.weapons.map((weapon) => weapon.constructor.name),
@@ -410,6 +411,9 @@ export class GameScene extends Phaser.Scene {
         (enemy) => enemy instanceof ShooterEnemy && enemy.isCharging(),
       ).length,
       pendingSpawns: this.waveManager.pendingSpawnCount,
+      projectiles: (this.projectiles.getChildren() as Phaser.GameObjects.GameObject[]).filter(
+        (projectile) => projectile.active,
+      ).length,
     };
   }
 
@@ -450,6 +454,21 @@ export class GameScene extends Phaser.Scene {
   /** Dev-only: applies one real hit so camera/settings integration is observable. */
   public forcePlayerDamageForTest(): void {
     this.player.takeDamage(1, this.time.now);
+  }
+
+  /** Dev-only: applies a real power-up without opening the selection modal. */
+  public grantPowerUpForTest(id: string): void {
+    this.levelUpManager.applyPowerUp(id);
+  }
+
+  /** Dev-only: reads a run-scoped scene data flag for lifecycle assertions. */
+  public getSceneDataFlagForTest(key: string): boolean {
+    return this.data.get(key) === true;
+  }
+
+  /** Dev-only: fires the active weapon once through the normal trigger path. */
+  public fireOnceForTest(): void {
+    this.player.tryFire(this.time.now);
   }
 
   /** Dev-only: shortens the next horde timer for deterministic warning tests. */

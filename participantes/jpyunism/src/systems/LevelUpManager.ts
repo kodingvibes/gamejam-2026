@@ -264,11 +264,11 @@ export class LevelUpManager {
 
     if (!wasActive) {
       option.apply(this.player, this.scene);
-      if (id === "shield-boost") {
-        this.player.shield = this.player.maxShield;
-      }
     }
     this.recomputeModifiers();
+    if (!wasActive && id === "shield-boost") {
+      this.player.shield = this.player.maxShield;
+    }
   }
 
   /** Per-frame check for expired timed buffs. Call from GameScene.update(). */
@@ -290,6 +290,10 @@ export class LevelUpManager {
 
   /** Resets run-scoped effects when the scene shuts down or restarts. */
   public shutdown(): void {
+    for (const entry of this.activePowerUps) {
+      const option = this.getPowerUpPool().find((item) => item.id === entry.id);
+      option?.remove?.(this.player, this.scene);
+    }
     this.activePowerUps = [];
     this.isChoosing = false;
   }

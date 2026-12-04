@@ -6,6 +6,7 @@ export type TestPlayerSnapshot = {
   y: number;
   hp: number;
   shield: number;
+  maxShield: number;
   aimAngle: number;
   weaponIndex: number;
   weaponIds: string[];
@@ -32,6 +33,7 @@ export type TestSceneSnapshot = {
   enemyProjectiles: number;
   chargingShooters: number;
   pendingSpawns: number;
+  projectiles: number;
 };
 
 export interface NeonDriftTestApi {
@@ -44,6 +46,9 @@ export interface NeonDriftTestApi {
   killAllEnemies(): void;
   forcePlayerDamage(): void;
   scheduleHordeWarning(): void;
+  grantPowerUp(id: string): void;
+  getSceneDataFlag(key: string): boolean;
+  fireOnce(): void;
 }
 
 function activeGameScene(game: Phaser.Game): GameScene | null {
@@ -80,6 +85,7 @@ export function installTestBridge(game: Phaser.Game): void {
           enemyProjectiles: 0,
           chargingShooters: 0,
           pendingSpawns: 0,
+          projectiles: 0,
         };
       }
       return { scene: "GameScene", ...scene.getTestSnapshot() };
@@ -107,6 +113,15 @@ export function installTestBridge(game: Phaser.Game): void {
     },
     scheduleHordeWarning(): void {
       activeGameScene(game)?.scheduleHordeWarningForTest();
+    },
+    grantPowerUp(id: string): void {
+      activeGameScene(game)?.grantPowerUpForTest(id);
+    },
+    getSceneDataFlag(key: string): boolean {
+      return activeGameScene(game)?.getSceneDataFlagForTest(key) ?? false;
+    },
+    fireOnce(): void {
+      activeGameScene(game)?.fireOnceForTest();
     },
   };
 }

@@ -130,6 +130,7 @@ export const LEVEL_UP = {
   EXPLOSION_RADIUS: 40,
   EXPLOSION_DAMAGE: 10,
   EXPLOSION_FX_DURATION_MS: 250,
+  TRIPLE_SHOT_SPREAD_RAD: 0.14,
 } as const;
 
 // ─── Meta-progression ──────────────────────────────────────────────────
