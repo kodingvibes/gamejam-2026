@@ -39,5 +39,32 @@ test("development test bridge exposes a live run snapshot", async ({ page }) => 
   expect(snapshot.player!.hp).toBeGreaterThan(0);
   expect(snapshot.player!.weaponIds).toHaveLength(2);
   expect(snapshot.wave).not.toBeNull();
+  expect(snapshot.wave!.current).toBe(1);
+  expect(snapshot.wave!.spawnIntervalMs).toBe(3000);
   expect(snapshot.paused).toBe(false);
+
+  const beforePause = snapshot.wave!.nextHordeInMs;
+  await page.evaluate(() => {
+    const api = (window as unknown as { __NEON_DRIFT_TEST__: { forceLevelUp(): void } }).__NEON_DRIFT_TEST__;
+    api.forceLevelUp();
+  });
+  await expect
+    .poll(async () => {
+      return page.evaluate(() => {
+        const api = (window as unknown as { __NEON_DRIFT_TEST__?: { getSnapshot(): Snapshot } }).__NEON_DRIFT_TEST__;
+        return api?.getSnapshot().paused ?? false;
+      });
+    })
+    .toBe(true);
+  const duringPause = await page.evaluate(() => {
+    const api = (window as unknown as { __NEON_DRIFT_TEST__: { getSnapshot(): Snapshot } }).__NEON_DRIFT_TEST__;
+    return api.getSnapshot().wave!.nextHordeInMs;
+  });
+  await page.waitForTimeout(500);
+  const afterWait = await page.evaluate(() => {
+    const api = (window as unknown as { __NEON_DRIFT_TEST__: { getSnapshot(): Snapshot } }).__NEON_DRIFT_TEST__;
+    return api.getSnapshot().wave!.nextHordeInMs;
+  });
+  expect(duringPause).toBeLessThanOrEqual(beforePause);
+  expect(Math.abs(afterWait - duringPause)).toBeLessThan(50);
 });

@@ -266,6 +266,7 @@ export class HUD {
   private shieldBar!: Bar;
 
   private coinsLabel!: Phaser.GameObjects.Text;
+  private waveWarningLabel!: Phaser.GameObjects.Text;
 
   private rightPanel!: Phaser.GameObjects.Graphics;
   private waveLabel!: Phaser.GameObjects.Text;
@@ -324,6 +325,7 @@ export class HUD {
       this.hpBar.destroy();
       this.shieldBar.destroy();
       this.coinsLabel.destroy();
+      this.waveWarningLabel.destroy();
       this.rightPanel.destroy();
       this.waveLabel.destroy();
       this.levelLabel.destroy();
@@ -394,6 +396,19 @@ export class HUD {
     this.coinsLabel.setOrigin(0.5, 0);
     this.coinsLabel.setScrollFactor(0);
     this.coinsLabel.setDepth(903);
+
+    this.waveWarningLabel = this.scene.add
+      .text(width / 2, Math.max(76, Math.round(84 * s)), "", {
+        fontFamily: "monospace",
+        fontSize: scaledFont(22, s),
+        color: "#ffaa00",
+        stroke: "#301800",
+        strokeThickness: 3,
+      })
+      .setOrigin(0.5)
+      .setScrollFactor(0)
+      .setDepth(904)
+      .setVisible(false);
 
     // ---------- Top-right Wave / Level ----------
     const RT_W = Math.round(180 * s);
@@ -558,9 +573,17 @@ export class HUD {
     }
 
     // ---- Wave / Level ----
-    if (waveManager.waveNumber !== this.lastWave) {
-      this.lastWave = waveManager.waveNumber;
-      this.waveLabel.setText(`Wave: ${waveManager.waveNumber}`);
+    if (waveManager.currentWave !== this.lastWave) {
+      this.lastWave = waveManager.currentWave;
+      this.waveLabel.setText(`Wave: ${waveManager.currentWave}`);
+    }
+
+    if (waveManager.isHordeWarningActive) {
+      const seconds = Math.max(1, Math.ceil(waveManager.nextHordeInMs / 1000));
+      this.waveWarningLabel.setText(`HORDE INCOMING ${seconds}`);
+      this.waveWarningLabel.setVisible(true);
+    } else {
+      this.waveWarningLabel.setVisible(false);
     }
     if (levelUpManager.level !== this.lastLevel) {
       this.lastLevel = levelUpManager.level;
@@ -609,6 +632,7 @@ export class HUD {
     this.hpBar?.destroy();
     this.shieldBar?.destroy();
     this.coinsLabel?.destroy();
+    this.waveWarningLabel?.destroy();
     this.rightPanel?.destroy();
     this.waveLabel?.destroy();
     this.levelLabel?.destroy();

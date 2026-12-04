@@ -21,6 +21,7 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite {
   public speed: number;
   public damage: number;
   public isAlive: boolean = true;
+  private difficultyApplied: boolean = false;
 
   /**
    * Ambient glow circle drawn behind the sprite. Owned by the enemy so it
@@ -63,6 +64,16 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite {
     const radius = Math.max(10, Math.max(halfW, halfH) + 4);
     this.glow = scene.add.circle(x, y, radius, tintColor, 0.18);
     this.glow.setDepth(this.depth - 1);
+  }
+
+  /** Scales max/current HP once at spawn so resume cannot apply it twice. */
+  public applyDifficulty(multiplier: number): void {
+    if (this.difficultyApplied || !Number.isFinite(multiplier)) {
+      return;
+    }
+    this.difficultyApplied = true;
+    this.maxHp = Math.round(this.maxHp * multiplier);
+    this.hp = this.maxHp;
   }
 
   /**
