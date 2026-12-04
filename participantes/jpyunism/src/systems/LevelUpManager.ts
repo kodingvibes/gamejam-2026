@@ -34,6 +34,7 @@ export class LevelUpManager {
   public level: number = 1;
   public killsThisLevel: number = 0;
   public killsRequired: number = 8;
+  public isChoosing: boolean = false;
 
   /** Active timed power-ups: id → expiry timestamp in ms (scene time). */
   private readonly activePowerUps: Map<string, number> = new Map();
@@ -64,6 +65,10 @@ export class LevelUpManager {
    * happens here so the caller (GameScene) doesn't have to think about it.
    */
   public offerPowerUp(): void {
+    if (this.isChoosing) {
+      return;
+    }
+    this.isChoosing = true;
     this.scene.scene.pause();
 
     const pool = this.getPowerUpPool();
@@ -74,11 +79,20 @@ export class LevelUpManager {
         this.applyPowerUp(selected.id);
       }
       this.scene.scene.resume();
+      this.isChoosing = false;
 
       this.level += 1;
       this.killsThisLevel = 0;
       this.killsRequired += 4;
     });
+  }
+
+  /** Read-only timed-buff state for the HUD and deterministic tests. */
+  public getActiveTimedPowerUps(time: number): Array<{ id: string; remainingMs: number | null }> {
+    return [...this.activePowerUps.entries()].map(([id, expiry]) => ({
+      id,
+      remainingMs: Math.max(0, expiry - time),
+    }));
   }
 
   /**

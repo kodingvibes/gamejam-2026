@@ -17,6 +17,8 @@ export class WaveManager {
   public enemiesKilledThisWave: number = 0;
   public isHordeActive: boolean = false;
   public difficultyMultiplier: number = 1.0;
+  /** Configured delay of the current trickle timer, read by the HUD/tests. */
+  public currentSpawnIntervalMs: number = 0;
 
   public spawnTimer: Phaser.Time.TimerEvent | null = null;
   public hordeTimer: Phaser.Time.TimerEvent | null = null;
@@ -35,8 +37,9 @@ export class WaveManager {
    * Starts the trickle timer and the recurring horde timer.
    */
   public start(): void {
+    this.currentSpawnIntervalMs = this.getSpawnInterval();
     this.spawnTimer = this.scene.time.addEvent({
-      delay: this.getSpawnInterval(),
+      delay: this.currentSpawnIntervalMs,
       callback: () => this.spawnEnemy(),
       callbackScope: this,
       loop: true,
@@ -139,6 +142,11 @@ export class WaveManager {
     const maxMs = 3000;
     const base = maxMs - (maxMs - minMs) * Math.min(this.waveNumber, 6) / 6;
     return Phaser.Math.Between(minMs, Math.round(base));
+  }
+
+  /** Time until the next horde trigger, in milliseconds. */
+  public get nextHordeInMs(): number {
+    return this.hordeTimer?.getRemaining() ?? 0;
   }
 
   /**

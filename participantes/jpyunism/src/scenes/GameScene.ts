@@ -20,6 +20,7 @@ import { VirtualJoystick } from "../systems/VirtualJoystick";
 import { FireButton } from "../systems/FireButton";
 import { MobileBootstrap } from "../systems/MobileBootstrap";
 import { RotateOverlay } from "../systems/RotateOverlay";
+import type { TestSceneSnapshot } from "../testing/TestBridge";
 
 /** Battle-track pool. Keys are mirrored in the preload() loader below. */
 const BATTLE_TRACK_KEYS = [
@@ -346,6 +347,44 @@ export class GameScene extends Phaser.Scene {
 
     // Redraw the fixed background grid to span the new viewport.
     this.drawBackgroundGrid();
+  }
+
+  /** Development/E2E snapshot. Reads state only; never mutates the run. */
+  public getTestSnapshot(): Omit<TestSceneSnapshot, "scene"> {
+    return {
+      player: {
+        x: this.player.x,
+        y: this.player.y,
+        hp: this.player.hp,
+        shield: this.player.shield,
+        aimAngle: this.player.aimAngle,
+        weaponIndex: this.player.activeWeaponIndex,
+        weaponIds: this.player.weapons.map((weapon) => weapon.constructor.name),
+        shotsFired: this.player.shotsFired,
+      },
+      wave: {
+        current: this.waveManager.waveNumber,
+        nextHordeInMs: this.waveManager.nextHordeInMs,
+        spawnIntervalMs: this.waveManager.currentSpawnIntervalMs,
+      },
+      powerUps: this.levelUpManager.getActiveTimedPowerUps(this.time.now),
+      activeCombatFx: 0,
+      paused: this.isPaused,
+    };
+  }
+
+  /** Routes through the normal death path so coins are committed exactly once. */
+  public forceGameOverForTest(): void {
+    if (this.scene.isActive() && this.player.isAlive) {
+      this.onPlayerDied();
+    }
+  }
+
+  /** Opens the real level-up choice once, for deterministic UI tests. */
+  public forceLevelUpForTest(): void {
+    if (this.scene.isActive() && !this.levelUpManager.isChoosing) {
+      this.levelUpManager.offerPowerUp();
+    }
   }
 
   shutdown(): void {

@@ -16,6 +16,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   public maxShield: number = 50;
   public speed: number = 200;
   public aimAngle: number = 0;
+  /** Successful weapon discharges, exposed to deterministic E2E tests. */
+  public shotsFired: number = 0;
   public weapons: Weapon[] = [];
   public activeWeaponIndex: number = 0;
   public shieldRechargeDelay: number = 2500;
@@ -153,6 +155,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     }
     weapon.fire(this.scene, this.x, this.y, this.aimAngle);
     weapon.lastFiredAt = time;
+    this.shotsFired += 1;
     playWeaponSfx(this.scene, weapon.name);
   }
 
