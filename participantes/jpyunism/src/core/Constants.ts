@@ -16,6 +16,7 @@ export const LAYOUT = {
   BASELINE_H: 960,
   MIN_SCALE: 0.45,
   FONT_MIN_PX: 8,
+  TOUCH_TARGET_MIN_PX: 48,
 } as const;
 
 // ─── Player ────────────────────────────────────────────────────────────
@@ -195,6 +196,8 @@ export const HUD = {
   DEPTH_BG: 900,
   DEPTH_BORDER: 901,
   DEPTH_LABEL: 903,
+  PAUSE_BUTTON_Y: 46,
+  PAUSE_BUTTON_W: 120,
 } as const;
 
 export const MENU = {
@@ -209,6 +212,7 @@ export const MENU = {
   SETTINGS_BTN_X_OFFSET: 90,
   SETTINGS_BTN_Y_OFFSET: 30,
   START_HINT_FONT_SIZE: "20px",
+  START_HINT_MIN_FONT_PX: 18,
   SETTINGS_FONT_SIZE: "14px",
   TITLE_SHADOW_SIZE: 16,
   HINT_SHADOW_SIZE: 8,
@@ -244,7 +248,10 @@ export const GAME_OVER = {
   COINS_Y: 296,
   HINT_FONT_SIZE: "16px",
   HINT_Y_START: 360,
-  HINT_Y_STEP: 28,
+  HINT_Y_STEP: 56,
+  ACTION_W: 260,
+  ACTION_H: 48,
+  SHOP_CLOSE_Y: 150,
   TIP_FONT_SIZE: "12px",
   TIP_BOTTOM_MARGIN: 40,
 
@@ -340,6 +347,9 @@ export const PAUSE = {
   BACKDROP_ALPHA: 0.55,
   TEXT_FONT_SIZE: "32px",
   TEXT_Y_OFFSET: -130,
+  RESUME_BOTTOM_MARGIN: 36,
+  RESUME_W: 200,
+  RESUME_H: 48,
 } as const;
 
 // ─── Camera ─────────────────────────────────────────────────────────────

@@ -1,13 +1,15 @@
 import Phaser from "phaser";
 import { MetaProgress } from "../store/MetaProgress";
 import { scaleFactor, scaledFont } from "../core/layout";
+import { GAME_OVER, LAYOUT } from "../core/Constants";
 import { MobileBootstrap } from "../systems/MobileBootstrap";
 import { RotateOverlay } from "../systems/RotateOverlay";
 
-interface GameOverData {
+export interface GameOverData {
   runCoins?: number;
   waveReached?: number;
   levelReached?: number;
+  weaponIds?: [string, string];
 }
 
 interface ShopLineRefs {
@@ -31,6 +33,7 @@ export class GameOverScene extends Phaser.Scene {
   private runCoins: number = 0;
   private waveReached: number = 0;
   private levelReached: number = 0;
+  private weaponIds: [string, string] = ["PlasmaGun", "PulseRifle"];
 
   private shopPanel: Phaser.GameObjects.Container | null = null;
   private shopLines: ShopLineRefs | null = null;
@@ -60,6 +63,13 @@ export class GameOverScene extends Phaser.Scene {
     this.runCoins = data.runCoins ?? 0;
     this.waveReached = data.waveReached ?? 0;
     this.levelReached = data.levelReached ?? 0;
+    const incoming = data.weaponIds;
+    this.weaponIds =
+      Array.isArray(incoming) &&
+      typeof incoming[0] === "string" &&
+      typeof incoming[1] === "string"
+        ? [incoming[0], incoming[1]]
+        : ["PlasmaGun", "PulseRifle"];
   }
 
   create(): void {
@@ -85,7 +95,8 @@ export class GameOverScene extends Phaser.Scene {
   private buildLayout(width: number, height: number): void {
     const s = scaleFactor(width);
 
-    // Clear existing elements
+    // Rebuilding the display list must also release shop-scoped input.
+    this.closeShop();
     this.children.removeAll(true);
     this.coinsLabel = null;
 
@@ -138,23 +149,24 @@ export class GameOverScene extends Phaser.Scene {
       )
       .setOrigin(0.5);
 
-    // Instructions
-    const hintStyle: Phaser.Types.GameObjects.Text.TextStyle = {
-      fontFamily: "monospace",
-      fontSize: scaledFont(16, s),
-      color: "#00ffff",
-      align: "center",
-    };
-
-    this.add
-      .text(width / 2, Math.round(360 * s), "[R] Restart", hintStyle)
-      .setOrigin(0.5);
-    this.add
-      .text(width / 2, Math.round(388 * s), "[M] Menu", hintStyle)
-      .setOrigin(0.5);
-    this.add
-      .text(width / 2, Math.round(416 * s), "[S] Shop", hintStyle)
-      .setOrigin(0.5);
+    // Pointer-enabled actions retain their keyboard shortcuts.
+    const actionH = Math.max(GAME_OVER.ACTION_H, Math.round(44 * s));
+    const actionStep = Math.max(actionH + 8, Math.round(GAME_OVER.HINT_Y_STEP * s));
+    const firstY = Math.round(GAME_OVER.HINT_Y_START * s);
+    this.createActionButton(width, firstY, s, "Restart run", "R", () =>
+      this.restartRun(),
+    );
+    this.createActionButton(width, firstY + actionStep, s, "Main menu", "M", () =>
+      this.scene.start("MenuScene"),
+    );
+    this.createActionButton(
+      width,
+      firstY + actionStep * 2,
+      s,
+      "Upgrades",
+      "S",
+      () => this.toggleShop(),
+    );
 
     // Bottom hint
     this.add
@@ -172,9 +184,37 @@ export class GameOverScene extends Phaser.Scene {
       .setOrigin(0.5);
   }
 
+  private createActionButton(
+    width: number,
+    y: number,
+    s: number,
+    label: string,
+    shortcut: string,
+    action: () => void,
+  ): void {
+    const buttonW = Math.max(180, Math.round(GAME_OVER.ACTION_W * s));
+    const buttonH = Math.max(LAYOUT.TOUCH_TARGET_MIN_PX, Math.round(44 * s));
+    const bg = this.add
+      .rectangle(width / 2, y, buttonW, buttonH, GAME_OVER.SHOP_BG, 0.72)
+      .setStrokeStyle(1, GAME_OVER.SHOP_BORDER, 0.85)
+      .setInteractive({ useHandCursor: true });
+    this.add
+      .text(width / 2, y, `${label}   [${shortcut}]`, {
+        fontFamily: "monospace",
+        fontSize: `${Math.max(14, Math.round(16 * s))}px`,
+        color: "#00ffff",
+      })
+      .setOrigin(0.5);
+    bg.on("pointerdown", action);
+  }
+
+  private restartRun(): void {
+    this.scene.start("GameScene", { weaponIds: [...this.weaponIds] });
+  }
+
   private bindInput(): void {
     this.keydownRHandler = (): void => {
-      this.scene.start("GameScene");
+      this.restartRun();
     };
     this.input.keyboard?.on("keydown-R", this.keydownRHandler);
 
@@ -221,7 +261,8 @@ export class GameOverScene extends Phaser.Scene {
     const s = scaleFactor(width);
 
     const panel = this.add.container(width / 2, height / 2 + Math.round(20 * s));
-    const bg = this.add.rectangle(0, 0, Math.round(520 * s), Math.round(360 * s), 0x10102a, 0.92);
+    panel.setDepth(1500);
+    const bg = this.add.rectangle(0, 0, Math.round(520 * s), Math.round(360 * s), GAME_OVER.SHOP_BG, GAME_OVER.SHOP_BG_ALPHA);
     bg.setStrokeStyle(2, 0x00ffff, 1);
     panel.add(bg);
 
@@ -265,18 +306,35 @@ export class GameOverScene extends Phaser.Scene {
 
       const txt = this.add.text(0, yStart + i * yStep, line, lineStyle);
       txt.setOrigin(0.5);
+      txt.setInteractive({ useHandCursor: true });
+      txt.on("pointerdown", () => this.tryPurchase(key));
       panel.add(txt);
       lines[key] = txt;
     }
 
     const status = this.add
-      .text(0, Math.round(110 * s), "Press 1-5 to buy — ESC to close", {
+      .text(0, Math.round(110 * s), "Tap an upgrade to buy — ESC or Close", {
         fontFamily: "monospace",
         fontSize: scaledFont(12, s),
         color: "#888888",
       })
       .setOrigin(0.5);
     panel.add(status);
+
+    const closeY = Math.round(GAME_OVER.SHOP_CLOSE_Y * s);
+    const closeBg = this.add
+      .rectangle(0, closeY, 160, LAYOUT.TOUCH_TARGET_MIN_PX, GAME_OVER.SHOP_BG, 0.95)
+      .setStrokeStyle(1, GAME_OVER.SHOP_BORDER, 0.9)
+      .setInteractive({ useHandCursor: true });
+    const closeLabel = this.add
+      .text(0, closeY, "Close  [ESC]", {
+        fontFamily: "monospace",
+        fontSize: Math.max(14, Math.round(14 * s)) + "px",
+        color: "#00ffff",
+      })
+      .setOrigin(0.5);
+    closeBg.on("pointerdown", () => this.closeShop());
+    panel.add([closeBg, closeLabel]);
 
     this.shopPanel = panel;
     this.shopLines = lines as ShopLineRefs;

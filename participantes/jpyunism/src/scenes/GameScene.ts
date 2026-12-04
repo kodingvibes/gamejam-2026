@@ -15,7 +15,7 @@ import { HUD } from "../ui/HUD";
 import { AudioManager } from "../audio/AudioManager";
 import { SettingsPanel } from "../ui/SettingsPanel";
 import { EventBus, SPECTACLE_ENTRANCE, SPECTACLE_ACTION, SPECTACLE_HIT } from "../core/EventBus";
-import { GAME } from "../core/Constants";
+import { GAME, PAUSE } from "../core/Constants";
 import { VirtualJoystick } from "../systems/VirtualJoystick";
 import { FireButton } from "../systems/FireButton";
 import { MobileBootstrap } from "../systems/MobileBootstrap";
@@ -45,6 +45,7 @@ export class GameScene extends Phaser.Scene {
   private levelUpManager!: LevelUpManager;
   private hud!: HUD;
   private pauseOverlay: Phaser.GameObjects.Container | null = null;
+  private pauseActions: Phaser.GameObjects.GameObject[] = [];
   private isPaused: boolean = false;
   private runCoins: number = 0;
   /** Per-scene audio wrapper. Owns the active battle-music BaseSound. */
@@ -303,8 +304,16 @@ export class GameScene extends Phaser.Scene {
     this.mobileBootstrap = new MobileBootstrap(this);
     this.rotateOverlay = new RotateOverlay(this);
 
-    // HUD (replaces the old debug text labels).
-    this.hud = new HUD(this);
+    // HUD (replaces the old debug text labels). Both touch actions route
+    // through the same handlers as the keyboard controls.
+    this.hud = new HUD(this, {
+      onWeaponSlot: (index) => {
+        if (index !== this.player.activeWeaponIndex) {
+          this.player.switchWeapon();
+        }
+      },
+      onPauseRequested: () => this.togglePause(),
+    });
     this.hud.coins = this.runCoins;
 
     // Spectacle: entrance — player and enemies are now in the arena
@@ -373,13 +382,13 @@ export class GameScene extends Phaser.Scene {
       },
       powerUps: this.levelUpManager.getActiveTimedPowerUps(this.time.now),
       activeCombatFx: 0,
-      paused: this.isPaused,
+      paused: this.isPaused || this.levelUpManager.isChoosing,
     };
   }
 
   /** Routes through the normal death path so coins are committed exactly once. */
   public forceGameOverForTest(): void {
-    if (this.scene.isActive() && this.player.isAlive) {
+    if (this.player.isAlive) {
       this.onPlayerDied();
     }
   }
@@ -392,6 +401,9 @@ export class GameScene extends Phaser.Scene {
   }
 
   shutdown(): void {
+    this.fireButton?.reset();
+    this.moveJoystick?.reset();
+    this.aimJoystick?.reset();
     this.input.keyboard?.off("keydown-Q", this.keydownQHandler);
     this.input.keyboard?.off("keydown-ESC", this.keydownEscHandler);
     this.events.off("enemy-killed", this.onEnemyKilled, this);
@@ -649,10 +661,15 @@ export class GameScene extends Phaser.Scene {
     // fade it out when the player returns to the menu.
     this.audio?.detach();
 
+    const weaponIds: [string, string] = [
+      this.selectedWeaponIds[0] ?? "PlasmaGun",
+      this.selectedWeaponIds[1] ?? "PulseRifle",
+    ];
     this.scene.start("GameOverScene", {
       runCoins: this.runCoins,
       waveReached: this.waveManager.waveNumber,
       levelReached: this.levelUpManager.level,
+      weaponIds,
     });
   }
 
@@ -699,11 +716,18 @@ export class GameScene extends Phaser.Scene {
         this.pauseOverlay.destroy(true);
         this.pauseOverlay = null;
       }
+      for (const action of this.pauseActions) {
+        action.destroy();
+      }
+      this.pauseActions = [];
       if (this.settingsPanel) {
         this.settingsPanel.hide();
       }
     } else {
       this.isPaused = true;
+      this.fireButton?.reset();
+      this.moveJoystick?.reset();
+      this.aimJoystick?.reset();
       this.time.paused = true;
       this.anims.paused = true;
       this.physics.world.isPaused = true;
@@ -729,15 +753,42 @@ export class GameScene extends Phaser.Scene {
       overlay.add(backdrop);
 
       const pauseText = this.add
-        .text(width / 2, height / 2 - 130, "PAUSED\nPress ESC to resume", {
-          fontFamily: "monospace",
-          fontSize: "32px",
-          color: "#00ffff",
-          align: "center",
-        })
+        .text(
+          width / 2,
+          height / 2 + PAUSE.TEXT_Y_OFFSET,
+          "PAUSED\nESC or Resume to continue",
+          {
+            fontFamily: "monospace",
+            fontSize: PAUSE.TEXT_FONT_SIZE,
+            color: "#00ffff",
+            align: "center",
+          },
+        )
         .setOrigin(0.5)
         .setScrollFactor(0);
       overlay.add(pauseText);
+
+      // Touch equivalent of ESC, clear of the centered settings panel.
+      const resumeY = height - PAUSE.RESUME_BOTTOM_MARGIN;
+      const resumeBg = this.add
+        .rectangle(width / 2, resumeY, PAUSE.RESUME_W, PAUSE.RESUME_H, 0x10102a, 0.95)
+        .setStrokeStyle(2, 0x00ffff, 1)
+        .setScrollFactor(0)
+        .setDepth(PAUSE.DEPTH + 50)
+        .setInteractive({ useHandCursor: true });
+      const resumeText = this.add
+        .text(width / 2, resumeY, "Resume", {
+          fontFamily: "monospace",
+          fontSize: "18px",
+          color: "#00ffff",
+        })
+        .setOrigin(0.5)
+        .setScrollFactor(0)
+        .setDepth(PAUSE.DEPTH + 51);
+      resumeBg.on("pointerdown", () => {
+        this.togglePause();
+      });
+      this.pauseActions.push(resumeBg, resumeText);
 
       this.pauseOverlay = overlay;
 
@@ -751,6 +802,10 @@ export class GameScene extends Phaser.Scene {
   }
 
   update(time: number, delta: number): void {
+    if (this.isPaused) {
+      return;
+    }
+
     this.cursors = {
       up: this.keyW.isDown,
       down: this.keyS.isDown,

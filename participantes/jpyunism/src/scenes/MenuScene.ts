@@ -5,6 +5,7 @@ import { SettingsPanel } from "../ui/SettingsPanel";
 import { scaleFactor, scaledFont } from "../core/layout";
 import { MobileBootstrap } from "../systems/MobileBootstrap";
 import { RotateOverlay } from "../systems/RotateOverlay";
+import { MENU } from "../core/Constants";
 
 /**
  * Catalog of weapons the player can pick from in the menu. Keep the IDs in
@@ -309,14 +310,16 @@ export class MenuScene extends Phaser.Scene {
     this.startHint = this.add
       .text(width / 2, height * 0.85, "", {
         fontFamily: "monospace",
-        fontSize: scaledFont(20, s),
+        fontSize: `${Math.max(MENU.START_HINT_MIN_FONT_PX, Math.round(20 * s))}px`,
         color: "#ff00ff",
+        backgroundColor: "#101830",
+        padding: { x: 24, y: 16 },
         align: "center",
       })
       .setOrigin(0.5);
 
     this.startHint.setShadow(0, 0, "#ff00ff", Math.round(8 * s), true, true);
-    this.startHint.setInteractive();
+    this.startHint.setInteractive({ useHandCursor: true });
     this.startHint.on("pointerdown", () => this.tryStartRun());
     this.refreshStartHint();
   }
@@ -420,7 +423,7 @@ export class MenuScene extends Phaser.Scene {
 
   private refreshStartHint(): void {
     if (this.selectedIds.length === REQUIRED_PICKS) {
-      this.startHint.setText("Press ENTER to start");
+      this.startHint.setText("Start run  [ENTER]");
       this.startHint.setAlpha(1);
       this.startHint.setVisible(true);
     } else {

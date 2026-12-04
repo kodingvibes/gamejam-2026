@@ -4,6 +4,7 @@ import { Weapon } from "../weapons/Weapon";
 import { WaveManager } from "../systems/WaveManager";
 import { LevelUpManager } from "../systems/LevelUpManager";
 import { scaleFactor, scaledFont } from "../core/layout";
+import { HUD as HUD_CONST, LAYOUT } from "../core/Constants";
 
 /**
  * A simple horizontal bar (background + fill) with a label on top. Owns its
@@ -99,6 +100,7 @@ class WeaponSlot {
   private lastWeaponName: string = "";
   private lastCooldownPct: number = -1;
   private lastActive: boolean | null = null;
+  private readonly hit: Phaser.GameObjects.Zone;
 
   constructor(
     scene: Phaser.Scene,
@@ -107,8 +109,8 @@ class WeaponSlot {
     width: number,
     height: number,
     index: number,
+    onSelect: (index: number) => void,
   ) {
-    void index;
     this.x = x;
     this.y = y;
     this.width = width;
@@ -154,6 +156,22 @@ class WeaponSlot {
       "#888888",
       902,
     );
+
+    this.hit = scene.add
+      .zone(
+        x + width / 2,
+        y + height / 2,
+        Math.max(LAYOUT.TOUCH_TARGET_MIN_PX, width),
+        Math.max(LAYOUT.TOUCH_TARGET_MIN_PX, height),
+      )
+      .setScrollFactor(0)
+      .setDepth(904)
+      .setInteractive({ useHandCursor: true });
+    this.hit.on("pointerdown", () => {
+      if (this.lastActive !== true) {
+        onSelect(index);
+      }
+    });
   }
 
   /**
@@ -212,12 +230,18 @@ class WeaponSlot {
   }
 
   public destroy(): void {
+    this.hit.destroy();
     this.bg.destroy();
     this.border.destroy();
     this.nameLabel.destroy();
     this.emptyLabel.destroy();
     this.cooldownBar.destroy();
   }
+}
+
+export interface HUDOptions {
+  onWeaponSlot?: (index: number) => void;
+  onPauseRequested?: () => void;
 }
 
 /**
@@ -268,11 +292,16 @@ export class HUD {
   /** Mute toggle button. */
   private muteBtn!: Phaser.GameObjects.Text;
 
+  private pauseLabel!: Phaser.GameObjects.Text;
+  private pauseHit!: Phaser.GameObjects.Zone;
+  private readonly options: HUDOptions;
+
   /** Resize handler reference for cleanup. */
   private resizeHandler: ((gameSize: Phaser.Structs.Size) => void) | null = null;
 
-  constructor(scene: Phaser.Scene) {
+  constructor(scene: Phaser.Scene, options: HUDOptions = {}) {
     this.scene = scene;
+    this.options = options;
     this.buildLayout(scene.scale.width, scene.scale.height);
 
     // Subscribe to resize events
@@ -306,6 +335,8 @@ export class HUD {
       }
       this.weaponSlots = [];
       this.muteBtn.destroy();
+      this.pauseLabel.destroy();
+      this.pauseHit.destroy();
     }
 
     // ---------- Top-left HP + Shield ----------
@@ -440,7 +471,15 @@ export class HUD {
 
     for (let i = 0; i < 2; i++) {
       const slotX = SLOTS_X + i * (SLOT_W + SLOT_GAP);
-      const slot = new WeaponSlot(this.scene, slotX, SLOTS_Y, SLOT_W, SLOT_H, i);
+      const slot = new WeaponSlot(
+        this.scene,
+        slotX,
+        SLOTS_Y,
+        SLOT_W,
+        SLOT_H,
+        i,
+        (index) => this.options.onWeaponSlot?.(index),
+      );
       this.weaponSlots.push(slot);
     }
 
@@ -459,6 +498,28 @@ export class HUD {
       this.scene.sound.mute = !this.scene.sound.mute;
       this.muteBtn.setText(this.scene.sound.mute ? "[UNMUTE]" : "[MUTE]");
     });
+
+    // Dedicated pause target, separated from mute and the settings panel.
+    this.pauseLabel = this.scene.add
+      .text(width / 2, HUD_CONST.PAUSE_BUTTON_Y, "[ PAUSE ]", {
+        fontFamily: "monospace",
+        fontSize: scaledFont(12, s),
+        color: "#888888",
+      })
+      .setOrigin(0.5)
+      .setScrollFactor(0)
+      .setDepth(HUD_CONST.DEPTH_LABEL);
+    this.pauseHit = this.scene.add
+      .zone(
+        width / 2,
+        HUD_CONST.PAUSE_BUTTON_Y,
+        HUD_CONST.PAUSE_BUTTON_W,
+        LAYOUT.TOUCH_TARGET_MIN_PX,
+      )
+      .setScrollFactor(0)
+      .setDepth(HUD_CONST.DEPTH_LABEL + 1)
+      .setInteractive({ useHandCursor: true });
+    this.pauseHit.on("pointerdown", () => this.options.onPauseRequested?.());
   }
 
   /**
@@ -554,6 +615,8 @@ export class HUD {
     this.killsLabel?.destroy();
     this.xpBar?.destroy();
     this.weaponPanel?.destroy();
+    this.pauseLabel?.destroy();
+    this.pauseHit?.destroy();
     for (const slot of this.weaponSlots) {
       slot.destroy();
     }

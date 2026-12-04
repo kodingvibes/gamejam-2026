@@ -34,7 +34,10 @@ export interface NeonDriftTestApi {
 }
 
 function activeGameScene(game: Phaser.Game): GameScene | null {
-  if (!game.scene.isActive("GameScene")) {
+  if (
+    !game.scene.isActive("GameScene") &&
+    !game.scene.isPaused("GameScene")
+  ) {
     return null;
   }
   return game.scene.getScene("GameScene") as GameScene;

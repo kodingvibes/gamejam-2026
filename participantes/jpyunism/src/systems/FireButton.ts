@@ -88,6 +88,14 @@ export class FireButton {
     return false;
   }
 
+  /** Clears the captured touch without affecting unrelated pointers. */
+  reset(): void {
+    this.touchId = -1;
+    this.pressed = false;
+    this.held = false;
+    this.bg.setFillStyle(0xff0000, 0.15);
+  }
+
   /** Reposition the button (used on resize). */
   setPosition(x: number, y: number): void {
     this.x = x;
@@ -101,9 +109,7 @@ export class FireButton {
     this.scene.input.off("pointerup", this.onPointerUp, this);
     this.scene.input.off("pointerupoutside", this.onPointerUp, this);
     this.scene.input.off("pointercancel", this.onPointerUp, this);
-    this.held = false;
-    this.pressed = false;
-    this.touchId = -1;
+    this.reset();
     this.bg.destroy();
     this.label.destroy();
   }
