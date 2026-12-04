@@ -44,6 +44,16 @@ export function refreshTimedPowerUp(
   ];
 }
 
+/** Drops effects whose expiry has been reached while preserving permanent ones. */
+export function pruneExpiredPowerUps(
+  active: PowerUpActivity[],
+  nowMs: number,
+): PowerUpActivity[] {
+  return active.filter(
+    (entry) => entry.expiresAt === null || nowMs < entry.expiresAt,
+  );
+}
+
 /** Timed effects stay offerable; already-owned permanent effects do not. */
 export function getEligiblePowerUps<T extends { id: string; duration: number }>(
   catalog: T[],

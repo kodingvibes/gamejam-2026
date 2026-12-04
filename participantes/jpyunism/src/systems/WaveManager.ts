@@ -107,6 +107,15 @@ export class WaveManager {
     this.telegraphSpawn(kind);
   }
 
+  /** Dev-only: replaces the next natural horde with a short, deterministic one. */
+  public scheduleHordeForTest(delayMs: number = 1_800): void {
+    this.hordeTimer?.remove(false);
+    this.hordeTimer = this.scene.time.delayedCall(delayMs, () => {
+      this.hordeTimer = null;
+      this.triggerHorde();
+    });
+  }
+
   public triggerHorde(): void {
     this.waveNumber += 1;
     this.enemiesKilledThisWave = 0;

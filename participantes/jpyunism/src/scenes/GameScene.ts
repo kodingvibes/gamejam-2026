@@ -452,6 +452,11 @@ export class GameScene extends Phaser.Scene {
     this.player.takeDamage(1, this.time.now);
   }
 
+  /** Dev-only: shortens the next horde timer for deterministic warning tests. */
+  public scheduleHordeWarningForTest(): void {
+    this.waveManager.scheduleHordeForTest();
+  }
+
   /** Dev-only: kills every live enemy through the normal damage path. */
   public killAllEnemiesForTest(): void {
     for (const enemy of this.enemies.getChildren() as Enemy[]) {

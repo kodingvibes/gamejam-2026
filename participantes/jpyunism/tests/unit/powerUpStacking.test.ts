@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   computePowerUpStats,
   getEligiblePowerUps,
+  pruneExpiredPowerUps,
   refreshTimedPowerUp,
   selectPowerUpOffers,
   type PowerUpActivity,
@@ -38,6 +39,26 @@ describe("refreshTimedPowerUp", () => {
     );
     expect(active.map((entry) => entry.id).sort()).toEqual(["damage-boost", "speed-boost"]);
     expect(active.map((entry) => entry.expiresAt).sort((a, b) => a - b)).toEqual([31_000, 32_000]);
+  });
+});
+
+describe("pruneExpiredPowerUps", () => {
+  it("keeps permanent and active timed effects", () => {
+    const active: PowerUpActivity[] = [
+      { id: "permanent", permanent: true, expiresAt: null, stacks: 1 },
+      { id: "active", permanent: false, expiresAt: 31_000, stacks: 1 },
+      { id: "expired", permanent: false, expiresAt: 29_000, stacks: 1 },
+    ];
+    expect(pruneExpiredPowerUps(active, 30_000).map((entry) => entry.id)).toEqual([
+      "permanent",
+      "active",
+    ]);
+  });
+
+  it("removes a refreshed effect exactly at its new expiry", () => {
+    const active = refreshTimedPowerUp([], "speed-boost", 30_000, 1_000);
+    expect(pruneExpiredPowerUps(active, 30_999)).toHaveLength(1);
+    expect(pruneExpiredPowerUps(active, 31_000)).toHaveLength(0);
   });
 });
 

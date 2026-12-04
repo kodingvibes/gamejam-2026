@@ -32,10 +32,12 @@ export class CombatVfx {
 
     const previous = this.flashTimers.get(enemy);
     previous?.remove(false);
-    enemy.setTintFill();
+    enemy.setTint(COLOR.WHITE_HEX);
+    enemy.setTintMode(Phaser.TintModes.FILL);
     const timer = this.scene.time.delayedCall(FX.HIT_FLASH_MS, () => {
       this.flashTimers.delete(enemy);
       if (enemy.active) {
+        enemy.setTintMode(Phaser.TintModes.MULTIPLY);
         enemy.setTint(enemy.tintColor);
       }
     });

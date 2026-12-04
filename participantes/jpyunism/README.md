@@ -2,7 +2,7 @@
 
 Roguelite cyberpunk de supervivencia con oleadas de enemigos.
 
-**Stack**: Phaser 4 + TypeScript + Vite
+**Stack:** Phaser 4 + TypeScript + Vite
 
 ## Cómo jugar
 
@@ -11,47 +11,51 @@ npm install
 npm run dev
 ```
 
-Abrir http://localhost:5173 en el navegador.
+Abrir http://localhost:5173 en el navegador. El splash inicial pide un toque o clic; después aparece el menú para elegir dos armas.
 
-## Controles
+## Controles de escritorio
 
-| Tecla | Acción |
-|-------|--------|
+| Entrada | Acción |
+|---------|--------|
 | WASD | Moverse |
 | Mouse | Apuntar |
-| Click izquierdo | Disparar |
-| Q | Cambiar arma |
-| ESC | Pausa |
-| R | Reiniciar (en Game Over) |
-| M | Menú principal (en Game Over) |
-| S | Tienda (en Game Over) |
+| Clic izquierdo sostenido | Disparar |
+| Q | Cambiar de arma |
+| Escape | Pausa / reanudar |
+| R | Reiniciar (Game Over) |
+| M | Menú principal (Game Over) |
+| S | Mejoras (Game Over) |
 
-## Controles táctiles (móvil)
+En Game Over también se puede hacer clic en **Restart run**, **Main menu** y **Upgrades**.
 
-En un teléfono, los controles aparecen automáticamente al tocar la pantalla:
+## Controles táctiles
+
+Los controles aparecen automáticamente al tocar la pantalla:
 
 | Control | Acción |
 |---------|--------|
 | Joystick izquierdo | Moverse |
 | Joystick derecho | Apuntar |
-| Botón rojo FIRE | Disparar (un disparo por toque) |
-| Tap inicial | Solicita pantalla completa |
+| FIRE sostenido | Disparar mientras se mantiene presionado |
+| Tocar el slot inactivo | Cambiar de arma |
+| PAUSE / Resume | Pausar y reanudar |
+| Botones de Game Over | Reiniciar, menú o mejoras |
 
-El juego funciona en landscape (horizontal). Si el dispositivo está en vertical,
-aparece un overlay pidiendo rotar el dispositivo.
+El juego funciona en landscape. En vertical aparece un overlay para rotar el dispositivo.
 
-**Dispositivos probados:** iPhone 13, Pixel 5 (Playwright emulation).
-**Navegadores:** Chrome Android, Safari iOS.
+## Ajustes
+
+El panel de pausa incluye volumen, mute y **Screen Shake**. El toggle responde a clic, toque o la tecla T. La preferencia se guarda en `localStorage` (`neon-drift:settings`). Si el sistema pide movimiento reducido, el shake arranca desactivado.
 
 ## Cómo se juega
 
-1. En el menú, elegí 2 armas de las 5 disponibles
-2. Sobreviví oleadas de enemigos en una arena procedural
-3. Matá enemigos para ganar monedas y experiencia
-4. Al subir de nivel, elegí un power-up
-5. Cada ~25s llega una horda más grande
-6. Cuando morís, gastá tus monedas en mejoras permanentes
-7. Repetí
+1. Elegí dos armas entre las cinco disponibles.
+2. Sobreviví oleadas en una arena procedural.
+3. Matá enemigos para juntar monedas y experiencia.
+4. Al subir de nivel, elegí un power-up. Los temporales se refrescan al volver a elegirlos; los permanentes no se repiten.
+5. Cada 25 segundos aparece una horda, anunciada 3 segundos antes.
+6. Al morir, gastá monedas en mejoras permanentes.
+7. Reiniciá conservando el loadout con el que moriste.
 
 ## Build
 
@@ -60,3 +64,16 @@ npm run build
 ```
 
 Los archivos compilados quedan en `dist/`.
+
+## Tests
+
+```bash
+npm run test:unit          # Vitest, lógica pura
+npm test                   # Vitest + Playwright
+npx playwright test        # solo E2E
+npx playwright test test-run-lifecycle.spec.ts --repeat-each=3
+```
+
+Playwright levanta y administra Vite automáticamente en `http://127.0.0.1:5173`. No hace falta tener `npm run dev` corriendo. Los tests E2E son headless y cubren escritorio y landscape móvil.
+
+El build puede mostrar una advertencia por el tamaño del chunk de Phaser; es no bloqueante y no afecta la jugabilidad.

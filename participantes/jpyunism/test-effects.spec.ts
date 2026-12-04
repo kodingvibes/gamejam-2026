@@ -47,7 +47,11 @@ async function startRun(page: Page, width: number, height: number): Promise<void
 
 test("sustained fire stays under the particle cap and restart clears effects", async ({ page }) => {
   const errors: string[] = [];
+  const consoleErrors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") consoleErrors.push(message.text());
+  });
   await startRun(page, 1280, 720);
 
   await page.evaluate(() => {
@@ -84,6 +88,7 @@ test("sustained fire stays under the particle cap and restart clears effects", a
 
   expect((await snapshot(page)).activeCombatFx).toBe(0);
   expect(errors).toEqual([]);
+  expect(consoleErrors).toEqual([]);
 });
 
 test("reduced motion defaults screen shake off", async ({ page }) => {

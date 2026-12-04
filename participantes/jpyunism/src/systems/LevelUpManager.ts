@@ -3,6 +3,7 @@ import { Player } from "../entities/Player";
 import { PowerUpSelect } from "../ui/PowerUpSelect";
 import { LEVEL_UP } from "../core/Constants";
 import {
+  pruneExpiredPowerUps,
   refreshTimedPowerUp,
   selectPowerUpOffers,
   type PowerUpActivity,
@@ -279,10 +280,7 @@ export class LevelUpManager {
       return;
     }
 
-    const expiredIds = new Set(expired.map((entry) => entry.id));
-    this.activePowerUps = this.activePowerUps.filter(
-      (entry) => !expiredIds.has(entry.id),
-    );
+    this.activePowerUps = pruneExpiredPowerUps(this.activePowerUps, time);
     for (const entry of expired) {
       const option = this.getPowerUpPool().find((item) => item.id === entry.id);
       option?.remove?.(this.player, this.scene);

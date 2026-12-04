@@ -43,6 +43,7 @@ export interface NeonDriftTestApi {
   spawnEnemyType(kind: "chaser" | "shooter" | "tank"): void;
   killAllEnemies(): void;
   forcePlayerDamage(): void;
+  scheduleHordeWarning(): void;
 }
 
 function activeGameScene(game: Phaser.Game): GameScene | null {
@@ -103,6 +104,9 @@ export function installTestBridge(game: Phaser.Game): void {
     },
     forcePlayerDamage(): void {
       activeGameScene(game)?.forcePlayerDamageForTest();
+    },
+    scheduleHordeWarning(): void {
+      activeGameScene(game)?.scheduleHordeWarningForTest();
     },
   };
 }
