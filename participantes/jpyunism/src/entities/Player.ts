@@ -1,6 +1,7 @@
 import Phaser from "phaser";
 import { Weapon } from "../weapons/Weapon";
 import { playWeaponSfx } from "../audio/WeaponSfx";
+import { resolveAim, resolveMovement, type Vec2 } from "../core/InputVector";
 
 export interface MovementKeys {
   up: boolean;
@@ -16,6 +17,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   public maxShield: number = 50;
   public speed: number = 200;
   public aimAngle: number = 0;
+  /** Last non-neutral aim direction, so releasing a stick cannot snap the gun. */
+  public lastAimDirection: Vec2 = { x: 1, y: 0 };
   /** Successful weapon discharges, exposed to deterministic E2E tests. */
   public shotsFired: number = 0;
   public weapons: Weapon[] = [];
@@ -43,51 +46,34 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     delta: number,
     cursors: MovementKeys,
     pointer: Phaser.Input.Pointer,
-    aimVec?: { x: number; y: number } | null,
+    aimVec?: Vec2 | null,
+    analogMove?: Vec2,
+    mobile: boolean = false,
   ): void {
     if (!this.isAlive) {
       return;
     }
 
-    // Calculate movement from WASD keys
-    let vx = 0;
-    let vy = 0;
-    if (cursors.left) {
-      vx -= 1;
-    }
-    if (cursors.right) {
-      vx += 1;
-    }
-    if (cursors.up) {
-      vy -= 1;
-    }
-    if (cursors.down) {
-      vy += 1;
-    }
-
-    // Normalize diagonal movement
-    if (vx !== 0 && vy !== 0) {
-      const len = Math.sqrt(vx * vx + vy * vy); // sqrt(2) for diagonal
-      vx /= len;
-      vy /= len;
-    }
-
+    const keyboardMove: Vec2 = {
+      x: Number(cursors.right) - Number(cursors.left),
+      y: Number(cursors.down) - Number(cursors.up),
+    };
+    const movement = resolveMovement(keyboardMove, analogMove);
     const body = this.body as Phaser.Physics.Arcade.Body;
-    body.setVelocity(vx * this.speed, vy * this.speed);
+    body.setVelocity(movement.x * this.speed, movement.y * this.speed);
 
-    // Calculate aim angle:
-    // - If aimVec is provided (mobile joystick), use it
-    // - Otherwise fall back to pointer world position (desktop mouse)
-    if (aimVec && (aimVec.x !== 0 || aimVec.y !== 0)) {
-      this.aimAngle = Math.atan2(aimVec.y, aimVec.x);
-    } else {
-      this.aimAngle = Phaser.Math.Angle.Between(
-        this.x,
-        this.y,
-        pointer.worldX,
-        pointer.worldY,
-      );
-    }
+    const pointerDirection: Vec2 = {
+      x: pointer.worldX - this.x,
+      y: pointer.worldY - this.y,
+    };
+    const aimed = resolveAim(
+      pointerDirection,
+      aimVec ?? { x: 0, y: 0 },
+      this.lastAimDirection,
+      mobile,
+    );
+    this.lastAimDirection = aimed;
+    this.aimAngle = Math.atan2(aimed.y, aimed.x);
     this.rotation = this.aimAngle;
 
     // Shield regeneration

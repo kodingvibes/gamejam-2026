@@ -87,6 +87,10 @@ export class GameScene extends Phaser.Scene {
    * Rebuilt on every resize.
    */
   private arenaWidth: number = GAME.WIDTH;
+  /** Touch devices use only the virtual controls; desktop uses pointer fire. */
+  private readonly hasTouchInput: boolean =
+    typeof window !== "undefined" &&
+    ("ontouchstart" in window || navigator.maxTouchPoints > 0);
   private arenaHeight: number = GAME.HEIGHT;
 
   /** Colliders tied to the current obstacles group, recreated on rebuild. */
@@ -754,22 +758,18 @@ export class GameScene extends Phaser.Scene {
       right: this.keyD.isDown,
     };
 
-    // Merge virtual joystick input for mobile movement
-    if (this.moveJoystick && this.moveJoystick.isActive()) {
-      const dir = this.moveJoystick.getDirection();
-      this.cursors.left = dir.x < -0.2;
-      this.cursors.right = dir.x > 0.2;
-      this.cursors.up = dir.y < -0.2;
-      this.cursors.down = dir.y > 0.2;
-    }
+    const moveVec = this.moveJoystick?.getDirection();
+    const aimVec = this.aimJoystick?.getDirection() ?? null;
 
-    // Get aim vector from right joystick (mobile) or null (desktop mouse)
-    let aimVec: { x: number; y: number } | null = null;
-    if (this.aimJoystick && this.aimJoystick.isActive()) {
-      aimVec = this.aimJoystick.getDirection();
-    }
-
-    this.player.update(time, delta, this.cursors, this.input.activePointer, aimVec);
+    this.player.update(
+      time,
+      delta,
+      this.cursors,
+      this.input.activePointer,
+      aimVec,
+      moveVec,
+      this.hasTouchInput,
+    );
 
     // Keep the player glow anchored to the player (the tween handles alpha
     // and scale, we only need to follow position).
@@ -799,10 +799,11 @@ export class GameScene extends Phaser.Scene {
       beamGfx.clear();
     }
 
-    // Fire: use fireButton on mobile, fall back to pointer click on desktop
-    if (this.fireButton && this.fireButton.consumePressed()) {
+    // Touch devices fire only through the dedicated button; desktop holds
+    // the gameplay pointer. Weapon cooldowns remain the rate limiter.
+    if (this.fireButton?.isHeld()) {
       this.player.tryFire(time);
-    } else if (this.input.activePointer.isDown) {
+    } else if (!this.hasTouchInput && this.input.activePointer.isDown) {
       this.player.tryFire(time);
     }
 
