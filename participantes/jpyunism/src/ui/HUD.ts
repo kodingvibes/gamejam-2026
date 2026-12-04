@@ -276,6 +276,10 @@ export class HUD {
 
   private weaponPanel!: Phaser.GameObjects.Graphics;
   private weaponSlots: WeaponSlot[] = [];
+  private buffLabels: Phaser.GameObjects.Text[] = [];
+  private buffStartX: number = 0;
+  private buffStartY: number = 0;
+  private lastBuffSignature: string = "";
 
   // Cached previous values so the HUD only repaints what changed.
   private lastHp: number = -1;
@@ -336,6 +340,11 @@ export class HUD {
         slot.destroy();
       }
       this.weaponSlots = [];
+      for (const label of this.buffLabels) {
+        label.destroy();
+      }
+      this.buffLabels = [];
+      this.lastBuffSignature = "";
       this.muteBtn.destroy();
       this.pauseLabel.destroy();
       this.pauseHit.destroy();
@@ -359,6 +368,9 @@ export class HUD {
     this.leftPanel.strokeRect(PANEL_X, PANEL_Y, PANEL_W, PANEL_H);
     this.leftPanel.setScrollFactor(0);
     this.leftPanel.setDepth(900);
+    this.buffStartX = PANEL_X;
+    this.buffStartY =
+      PANEL_Y + PANEL_H + Math.round(HUD_CONST.BUFF_LABEL_Y_OFFSET * s);
 
     this.hpBar = new Bar(
       this.scene,
@@ -605,6 +617,61 @@ export class HUD {
       this.xpBar.setPercent(Math.min(1, xpPct));
     }
 
+    // ---- Active power-ups (names and seconds, never internal IDs) ----
+    const activeBuffs = levelUpManager
+      .getActivePowerUps(time)
+      .slice(0, HUD_CONST.BUFF_MAX_VISIBLE);
+    const buffSignature = activeBuffs
+      .map((buff) => {
+        const clock = buff.permanent
+          ? "permanent"
+          : String(Math.ceil((buff.remainingMs ?? 0) / 1000));
+        return `${buff.id}:${clock}`;
+      })
+      .join("|");
+    if (buffSignature !== this.lastBuffSignature) {
+      this.lastBuffSignature = buffSignature;
+      const buffFont = Math.max(
+        HUD_CONST.BUFF_MIN_FONT_PX,
+        Math.round(
+          HUD_CONST.BUFF_FONT_SIZE * scaleFactor(this.scene.scale.width),
+        ),
+      );
+      while (this.buffLabels.length < activeBuffs.length) {
+        const label = this.scene.add
+          .text(
+            this.buffStartX,
+            this.buffStartY +
+              this.buffLabels.length * HUD_CONST.BUFF_ROW_H,
+            "",
+            {
+              fontFamily: "monospace",
+              fontSize: `${buffFont}px`,
+              color: "#00ffff",
+            },
+          )
+          .setScrollFactor(0)
+          .setDepth(HUD_CONST.DEPTH_LABEL);
+        this.buffLabels.push(label);
+      }
+      for (let i = 0; i < this.buffLabels.length; i++) {
+        const label = this.buffLabels[i];
+        const buff = activeBuffs[i];
+        if (!buff) {
+          label.setVisible(false);
+          continue;
+        }
+        const seconds = Math.ceil((buff.remainingMs ?? 0) / 1000);
+        label.setVisible(true);
+        label.setColor(buff.permanent ? "#00ff66" : "#00ffff");
+        label.setText(
+          buff.permanent
+            ? `${buff.name}  ∞`
+            : `${buff.name}  ${seconds}s`,
+        );
+      }
+    }
+
     // ---- Weapon slots ----
     const activeIdx = player.activeWeaponIndex;
     const activeChanged = activeIdx !== this.lastActiveWeaponIndex;
@@ -639,6 +706,10 @@ export class HUD {
     this.killsLabel?.destroy();
     this.xpBar?.destroy();
     this.weaponPanel?.destroy();
+    for (const label of this.buffLabels) {
+      label.destroy();
+    }
+    this.buffLabels = [];
     this.pauseLabel?.destroy();
     this.pauseHit?.destroy();
     for (const slot of this.weaponSlots) {

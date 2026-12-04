@@ -23,6 +23,9 @@ export class PowerUpSelect {
     choices: PowerUpOption[],
     level: number,
   ): Promise<PowerUpOption | null> {
+    if (choices.length === 0) {
+      return Promise.resolve(null);
+    }
     return new Promise((resolve) => {
       const { width, height } = scene.scale;
       const s = scaleFactor(width);
@@ -61,7 +64,7 @@ export class PowerUpSelect {
       const hint = scene.add.text(
         width / 2,
         height / 2 - Math.round(165 * s),
-        "Press 1, 2 or 3 to choose",
+        `Tap a card or press 1-${choices.length}`,
         {
           fontFamily: "monospace",
           fontSize: scaledFont(12, s),

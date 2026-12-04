@@ -2,6 +2,8 @@ import Phaser from "phaser";
 import { Weapon } from "../weapons/Weapon";
 import { playWeaponSfx } from "../audio/WeaponSfx";
 import { resolveAim, resolveMovement, type Vec2 } from "../core/InputVector";
+import { computePowerUpStats, type PowerUpBaseStats } from "../systems/PowerUpStacking";
+import type { PowerUpOption } from "../systems/LevelUpManager";
 
 export interface MovementKeys {
   up: boolean;
@@ -28,6 +30,9 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   public lastDamageTime: number = 0;
   public invulnerableUntil: number = 0;
   public isAlive: boolean = true;
+
+  /** Immutable post-meta stats used to rebuild power-up modifiers. */
+  private powerUpBaseStats: PowerUpBaseStats | null = null;
 
   constructor(scene: Phaser.Scene, x: number, y: number) {
     super(scene, x, y, "player");
@@ -118,6 +123,52 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   public equip(weapons: Weapon[]): void {
     this.weapons = weapons;
     this.activeWeaponIndex = 0;
+    this.powerUpBaseStats = null;
+  }
+
+  /**
+   * Captures the stats after meta upgrades and before any run power-up. The
+   * recompute path uses these as its only source of truth for restoration.
+   */
+  public capturePowerUpBases(): void {
+    this.powerUpBaseStats = {
+      speed: this.speed,
+      maxShield: this.maxShield,
+      weapons: this.weapons.map((weapon) => ({
+        damage: weapon.damage,
+        cooldown: weapon.cooldown,
+      })),
+    };
+  }
+
+  /** Rebuilds speed, shield, damage and cadence from base stats + active IDs. */
+  public recomputePowerUpModifiers(
+    activeDefinitions: readonly PowerUpOption[],
+  ): void {
+    if (!this.powerUpBaseStats) {
+      this.capturePowerUpBases();
+    }
+    if (!this.powerUpBaseStats) {
+      return;
+    }
+
+    const stats = computePowerUpStats(
+      this.powerUpBaseStats,
+      activeDefinitions,
+    );
+    this.speed = stats.speed;
+    this.maxShield = stats.maxShield;
+    this.shield = Math.min(this.shield, this.maxShield);
+
+    for (let i = 0; i < this.weapons.length; i++) {
+      const baseWeapon = stats.weapons[i];
+      const weapon = this.weapons[i];
+      if (!baseWeapon || !weapon) {
+        continue;
+      }
+      weapon.damage = baseWeapon.damage;
+      weapon.cooldown = baseWeapon.cooldown;
+    }
   }
 
   public switchWeapon(): void {

@@ -380,7 +380,7 @@ export class GameScene extends Phaser.Scene {
         nextHordeInMs: this.waveManager.nextHordeInMs,
         spawnIntervalMs: this.waveManager.currentSpawnIntervalMs,
       },
-      powerUps: this.levelUpManager.getActiveTimedPowerUps(this.time.now),
+      powerUps: this.levelUpManager.getActivePowerUps(this.time.now),
       activeCombatFx: 0,
       paused: this.isPaused || this.levelUpManager.isChoosing,
     };

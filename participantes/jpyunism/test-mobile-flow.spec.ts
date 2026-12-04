@@ -83,6 +83,7 @@ test.describe("touch-only run flow", () => {
     const top = height / 2 - totalH / 2 + 20 * s;
     await page.mouse.click(width / 2, top + cardH / 2);
     await expect.poll(async () => (await snapshot(page)).paused).toBe(false);
+    expect((await snapshot(page)).powerUps.length).toBe(1);
 
     await force(page, "forceGameOver");
     await expect
