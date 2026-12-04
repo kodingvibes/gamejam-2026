@@ -84,10 +84,22 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite {
       return;
     }
     this.hp -= amount;
+    this.onDamaged();
     if (this.hp <= 0) {
       this.hp = 0;
       this.die();
     }
+  }
+
+  /** Optional visual reaction hook for subclasses (e.g. a boss HP bar). */
+  protected onDamaged(): void {}
+
+  /** Releases subclass-owned combat visuals before the sprite is destroyed. */
+  protected cleanupVisuals(): void {}
+
+  public destroy(fromScene?: boolean): void {
+    this.cleanupVisuals();
+    super.destroy(fromScene);
   }
 
   /**

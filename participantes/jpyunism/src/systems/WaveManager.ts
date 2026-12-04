@@ -1,13 +1,21 @@
 import Phaser from "phaser";
-import { Enemy } from "../entities/Enemy";
+import { ENEMY, WAVE } from "../core/Constants";
 import { ChaserEnemy } from "../entities/ChaserEnemy";
 import { ShooterEnemy } from "../entities/ShooterEnemy";
 import { TankEnemy } from "../entities/TankEnemy";
-import { WAVE } from "../core/Constants";
+import { SpawnTelegraph } from "./SpawnTelegraph";
 import {
   getEnemyHealthMultiplier,
   getSpawnIntervalForWave,
 } from "./WaveSchedule";
+
+const ENEMY_COLORS = {
+  chaser: ENEMY.CHASER.tint,
+  shooter: ENEMY.SHOOTER.tint,
+  tank: ENEMY.TANK.tint,
+} as const;
+
+type SpawnKind = keyof typeof ENEMY_COLORS;
 
 /**
  * Coordinates enemy spawning: a continuous trickle plus periodic horde
@@ -19,7 +27,6 @@ export class WaveManager {
   public enemiesKilledThisWave: number = 0;
   public isHordeActive: boolean = false;
   public difficultyMultiplier: number = 1.0;
-  /** Configured delay of the current trickle timer, read by the HUD/tests. */
   public currentSpawnIntervalMs: number = 0;
 
   public spawnTimer: Phaser.Time.TimerEvent | null = null;
@@ -29,14 +36,21 @@ export class WaveManager {
   private readonly spawnMargin: number = WAVE.SPAWN_MARGIN;
   private readonly hordeDurationMs: number = WAVE.HORDE_DURATION_MS;
   private readonly hordeIntervalMs: number = WAVE.HORDE_INTERVAL_MS;
+  private readonly spawnTelegraph: SpawnTelegraph;
 
   constructor(
     private readonly scene: Phaser.Scene,
     private readonly enemies: Phaser.Physics.Arcade.Group,
-  ) {}
+  ) {
+    this.spawnTelegraph = new SpawnTelegraph(scene);
+  }
 
   public get currentWave(): number {
     return this.waveNumber;
+  }
+
+  public get pendingSpawnCount(): number {
+    return this.spawnTelegraph.pendingCount;
   }
 
   public get isHordeWarningActive(): boolean {
@@ -48,7 +62,6 @@ export class WaveManager {
     );
   }
 
-  /** Starts the trickle schedule and the recurring horde timer. */
   public start(): void {
     this.scheduleNextSpawn();
 
@@ -60,7 +73,6 @@ export class WaveManager {
     });
   }
 
-  /** Tears down timers. Call from scene shutdown if you swap scenes. */
   public stop(): void {
     this.spawnTimer?.remove(false);
     this.spawnTimer = null;
@@ -68,9 +80,9 @@ export class WaveManager {
     this.hordeTimer = null;
     this.hordeActiveTimer?.remove(false);
     this.hordeActiveTimer = null;
+    this.spawnTelegraph.cancelAll();
   }
 
-  /** Schedules exactly one trickle spawn using the current wave cadence. */
   private scheduleNextSpawn(): void {
     this.spawnTimer?.remove(false);
     this.currentSpawnIntervalMs = getSpawnIntervalForWave(this.currentWave);
@@ -86,16 +98,15 @@ export class WaveManager {
     );
   }
 
-  /** Spawns one random enemy at a random edge of the visible camera. */
-  public spawnEnemy(): Enemy {
-    const enemy =
+  /** Telegraphs one random enemy at a random edge of the visible camera. */
+  public spawnEnemy(): void {
+    const kind: SpawnKind =
       Phaser.Math.Between(1, 100) <= WAVE.CHASER_WEIGHT
-        ? new ChaserEnemy(this.scene, 0, 0)
-        : new ShooterEnemy(this.scene, 0, 0);
-    return this.addScaledEnemy(enemy);
+        ? "chaser"
+        : "shooter";
+    this.telegraphSpawn(kind);
   }
 
-  /** Advances the wave, applies its health multiplier, and spawns a horde. */
   public triggerHorde(): void {
     this.waveNumber += 1;
     this.enemiesKilledThisWave = 0;
@@ -111,7 +122,7 @@ export class WaveManager {
     }
 
     for (let i = 0; i < WAVE.HORDE_TANK_COUNT; i++) {
-      this.addScaledEnemy(new TankEnemy(this.scene, 0, 0));
+      this.telegraphSpawn("tank");
     }
 
     this.scheduleNextSpawn();
@@ -127,42 +138,38 @@ export class WaveManager {
     });
   }
 
-  /**
-   * Called when an enemy dies. Increments the counter for the active wave
-   * and returns the enemy's last position so callers can drop loot there.
-   */
   public onEnemyKilled(x: number, y: number): { x: number; y: number } {
     this.enemiesKilledThisWave += 1;
     return { x, y };
   }
 
-  /** Returns the current deterministic trickle delay in ms. */
   public getSpawnInterval(): number {
     return getSpawnIntervalForWave(this.currentWave);
   }
 
-  /** Time until the next horde trigger, in milliseconds. */
   public get nextHordeInMs(): number {
     return this.hordeTimer?.getRemaining() ?? 0;
   }
 
-  /** Adds an enemy, positions it at a camera edge, and scales its HP. */
-  private addScaledEnemy(enemy: Enemy): Enemy {
-    this.enemies.add(enemy);
+  private telegraphSpawn(kind: SpawnKind): void {
     const pos = this.pickSpawnPosition();
-    enemy.setPosition(pos.x, pos.y);
-    enemy.applyDifficulty(getEnemyHealthMultiplier(this.currentWave));
-    return enemy;
+
+    this.spawnTelegraph.show(pos.x, pos.y, ENEMY_COLORS[kind], () => {
+      const enemy =
+        kind === "chaser"
+          ? new ChaserEnemy(this.scene, pos.x, pos.y)
+          : kind === "shooter"
+            ? new ShooterEnemy(this.scene, pos.x, pos.y)
+            : new TankEnemy(this.scene, pos.x, pos.y);
+      this.enemies.add(enemy);
+      enemy.applyDifficulty(getEnemyHealthMultiplier(this.currentWave));
+    });
   }
 
   public update(_time: number, _delta: number): void {
     // Reserved for future per-frame logic.
   }
 
-  /**
-   * Picks a point just outside the camera viewport on a random edge, then
-   * clamps it to arena bounds so we never spawn inside a wall.
-   */
   private pickSpawnPosition(): { x: number; y: number } {
     const cam = this.scene.cameras.main;
     const camW = cam.width;

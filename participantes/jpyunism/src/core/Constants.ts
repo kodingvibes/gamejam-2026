@@ -40,9 +40,9 @@ export const PLAYER = {
 
 // ─── Enemy types ───────────────────────────────────────────────────────
 export const ENEMY = {
-  CHASER: { hp: 15, speed: 110, damage: 10, tint: 0xff0000, textureSize: 20 },
-  SHOOTER: { hp: 12, speed: 60, damage: 8, tint: 0xffff00, textureSize: 20 },
-  TANK: { hp: 80, speed: 40, damage: 20, tint: 0xff00ff, textureSize: 32 },
+  CHASER: { hp: 15, speed: 110, damage: 10, tint: 0xff5577, textureSize: 20 },
+  SHOOTER: { hp: 12, speed: 60, damage: 8, tint: 0xffc857, textureSize: 20 },
+  TANK: { hp: 80, speed: 40, damage: 20, tint: 0xd65cff, textureSize: 32 },
 
   DEFAULT_BODY_SIZE: 20,
   GLOW_ALPHA: 0.18,
@@ -56,6 +56,13 @@ export const ENEMY = {
 
   SHOOTER_PREFERRED_DISTANCE: 200,
   SHOOTER_FIRE_INTERVAL_MS: 2500,
+  SHOOTER_WINDUP_MS: 400,
+  SHOOTER_CHARGE_RING_RADIUS: 14,
+  SHOOTER_AIM_LINE_LENGTH: 260,
+  SHOOTER_AIM_LINE_WIDTH: 1,
+  TANK_HP_BAR_W: 36,
+  TANK_HP_BAR_H: 4,
+  TANK_HP_BAR_Y_OFFSET: 24,
   SHOOTER_PROJECTILE_SPEED: 200,
   SHOOTER_PROJECTILE_RADIUS: 5,
   SHOOTER_PROJECTILE_DAMAGE: 8,
@@ -96,6 +103,8 @@ export const WAVE = {
   HORDE_DURATION_MS: 10_000,
   HORDE_INTERVAL_MS: 25_000,
   HORDE_WARNING_MS: 3_000,
+  SPAWN_TELEGRAPH_MS: 500,
+  SPAWN_TELEGRAPH_RADIUS: 18,
   SPAWN_INTERVAL_MIN_MS: 1200,
   SPAWN_INTERVAL_MAX_MS: 3000,
   SPAWN_MARGIN: 100,
@@ -366,7 +375,18 @@ export const CAMERA = {
 
 // ─── Colors (shared) ────────────────────────────────────────────────────
 export const COLOR = {
-  CYAN: "#00ffff",
+  BACKGROUND: "#070b18",
+  PANEL: "#10182b",
+  GRID: "#17304a",
+  TEXT: "#eaf6ff",
+  CYAN: "#35f2ff",
+  CORAL: "#ff5577",
+  AMBER: "#ffc857",
+  TANK: "#d65cff",
+  CYAN_HEX: 0x35f2ff,
+  CORAL_HEX: 0xff5577,
+  AMBER_HEX: 0xffc857,
+  TANK_HEX: 0xd65cff,
   MAGENTA: "#ff00ff",
   GOLD: "#ffd700",
   WHITE: "#ffffff",

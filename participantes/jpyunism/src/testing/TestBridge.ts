@@ -25,12 +25,20 @@ export type TestSceneSnapshot = {
   powerUps: Array<{ id: string; remainingMs: number | null }>;
   activeCombatFx: number;
   paused: boolean;
+  enemyCount: number;
+  enemyProjectiles: number;
+  chargingShooters: number;
+  pendingSpawns: number;
 };
 
 export interface NeonDriftTestApi {
   getSnapshot(): TestSceneSnapshot;
   forceGameOver(): void;
   forceLevelUp(): void;
+  prepareCombatReadability(): void;
+  spawnShooter(): void;
+  spawnEnemyType(kind: "chaser" | "shooter" | "tank"): void;
+  killAllEnemies(): void;
 }
 
 function activeGameScene(game: Phaser.Game): GameScene | null {
@@ -60,6 +68,10 @@ export function installTestBridge(game: Phaser.Game): void {
           powerUps: [],
           activeCombatFx: 0,
           paused: false,
+          enemyCount: 0,
+          enemyProjectiles: 0,
+          chargingShooters: 0,
+          pendingSpawns: 0,
         };
       }
       return { scene: "GameScene", ...scene.getTestSnapshot() };
@@ -69,6 +81,18 @@ export function installTestBridge(game: Phaser.Game): void {
     },
     forceLevelUp(): void {
       activeGameScene(game)?.forceLevelUpForTest();
+    },
+    prepareCombatReadability(): void {
+      activeGameScene(game)?.prepareCombatReadabilityForTest();
+    },
+    spawnShooter(): void {
+      activeGameScene(game)?.spawnShooterForTest();
+    },
+    spawnEnemyType(kind: "chaser" | "shooter" | "tank"): void {
+      activeGameScene(game)?.spawnEnemyTypeForTest(kind);
+    },
+    killAllEnemies(): void {
+      activeGameScene(game)?.killAllEnemiesForTest();
     },
   };
 }

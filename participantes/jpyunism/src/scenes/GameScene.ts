@@ -1,6 +1,9 @@
 import Phaser from "phaser";
 import { Player, MovementKeys } from "../entities/Player";
 import { Enemy } from "../entities/Enemy";
+import { ShooterEnemy } from "../entities/ShooterEnemy";
+import { ChaserEnemy } from "../entities/ChaserEnemy";
+import { TankEnemy } from "../entities/TankEnemy";
 import { Weapon } from "../weapons/Weapon";
 import { PlasmaGun } from "../weapons/PlasmaGun";
 import { PulseRifle } from "../weapons/PulseRifle";
@@ -15,7 +18,7 @@ import { HUD } from "../ui/HUD";
 import { AudioManager } from "../audio/AudioManager";
 import { SettingsPanel } from "../ui/SettingsPanel";
 import { EventBus, SPECTACLE_ENTRANCE, SPECTACLE_ACTION, SPECTACLE_HIT } from "../core/EventBus";
-import { GAME, PAUSE } from "../core/Constants";
+import { ENEMY, GAME, PAUSE } from "../core/Constants";
 import { VirtualJoystick } from "../systems/VirtualJoystick";
 import { FireButton } from "../systems/FireButton";
 import { MobileBootstrap } from "../systems/MobileBootstrap";
@@ -383,7 +386,60 @@ export class GameScene extends Phaser.Scene {
       powerUps: this.levelUpManager.getActivePowerUps(this.time.now),
       activeCombatFx: 0,
       paused: this.isPaused || this.levelUpManager.isChoosing,
+      enemyCount: (this.enemies.getChildren() as Enemy[]).filter(
+        (enemy) => enemy.isAlive,
+      ).length,
+      enemyProjectiles: (this.enemyProjectiles.getChildren() as Phaser.GameObjects.GameObject[]).filter(
+        (projectile) => projectile.active,
+      ).length,
+      chargingShooters: (this.enemies.getChildren() as Enemy[]).filter(
+        (enemy) => enemy instanceof ShooterEnemy && enemy.isCharging(),
+      ).length,
+      pendingSpawns: this.waveManager.pendingSpawnCount,
     };
+  }
+
+  /**
+   * Dev-only setup for deterministic combat-readability E2E coverage.
+   * Stops background spawning and clears the arena without loot/XP events.
+   */
+  public prepareCombatReadabilityForTest(): void {
+    this.waveManager.stop();
+    for (const enemy of this.enemies.getChildren() as Enemy[]) {
+      enemy.isAlive = false;
+      if (enemy.glow) {
+        enemy.glow.destroy();
+        enemy.glow = null;
+      }
+      enemy.destroy();
+    }
+    this.enemyProjectiles.clear(true, true);
+  }
+
+  /** Dev-only: places one Shooter at the edge of its preferred range. */
+  public spawnShooterForTest(): void {
+    this.spawnEnemyTypeForTest("shooter");
+  }
+
+  /** Dev-only: places one readable enemy specimen near the player. */
+  public spawnEnemyTypeForTest(kind: "chaser" | "shooter" | "tank"): void {
+    const enemy =
+      kind === "chaser"
+        ? new ChaserEnemy(this, this.player.x - 190, this.player.y - 90)
+        : kind === "tank"
+          ? new TankEnemy(this, this.player.x, this.player.y - 190)
+          : new ShooterEnemy(this, this.player.x + 160, this.player.y);
+    this.enemies.add(enemy);
+    enemy.applyDifficulty(this.waveManager.difficultyMultiplier);
+  }
+
+  /** Dev-only: kills every live enemy through the normal damage path. */
+  public killAllEnemiesForTest(): void {
+    for (const enemy of this.enemies.getChildren() as Enemy[]) {
+      if (enemy.isAlive) {
+        enemy.takeDamage(999_999);
+      }
+    }
   }
 
   /** Routes through the normal death path so coins are committed exactly once. */
@@ -500,27 +556,62 @@ export class GameScene extends Phaser.Scene {
   }
 
   private generateEnemyTextures(): void {
-    // Chaser — 20x20 red circle with a small triangle tip pointing right
+    // Shapes are white silhouettes; Enemy applies each type's semantic tint.
+    // Chaser — coral triangle pointing in its travel direction.
     const chaser = this.make.graphics({ x: 0, y: 0 }, false);
-    chaser.fillStyle(0xff0000, 1);
-    chaser.fillCircle(10, 10, 8);
     chaser.fillStyle(0xffffff, 1);
-    chaser.fillTriangle(20, 10, 10, 4, 10, 16);
-    chaser.generateTexture("enemy-chaser", 20, 20);
+    chaser.fillTriangle(19, 10, 2, 2, 2, 18);
+    chaser.fillStyle(0xdddddd, 1);
+    chaser.fillTriangle(12, 10, 5, 5, 5, 15);
+    chaser.generateTexture(
+      "enemy-chaser",
+      ENEMY.CHASER.textureSize,
+      ENEMY.CHASER.textureSize,
+    );
     chaser.destroy();
 
-    // Shooter — 20x20 yellow circle
+    // Shooter — amber diamond with a short barrel marking its facing.
     const shooter = this.make.graphics({ x: 0, y: 0 }, false);
-    shooter.fillStyle(0xffff00, 1);
-    shooter.fillCircle(10, 10, 8);
-    shooter.generateTexture("enemy-shooter", 20, 20);
+    shooter.fillStyle(0xffffff, 1);
+    shooter.fillPoints(
+      [
+        new Phaser.Math.Vector2(10, 1),
+        new Phaser.Math.Vector2(19, 10),
+        new Phaser.Math.Vector2(10, 19),
+        new Phaser.Math.Vector2(1, 10),
+      ],
+      true,
+    );
+    shooter.fillStyle(0xdddddd, 1);
+    shooter.fillRect(13, 9, 5, 2);
+    shooter.generateTexture(
+      "enemy-shooter",
+      ENEMY.SHOOTER.textureSize,
+      ENEMY.SHOOTER.textureSize,
+    );
     shooter.destroy();
 
-    // Tank — 32x32 magenta circle
+    // Tank — magenta hexagon with a heavier front notch.
     const tank = this.make.graphics({ x: 0, y: 0 }, false);
-    tank.fillStyle(0xff00ff, 1);
-    tank.fillCircle(16, 16, 14);
-    tank.generateTexture("enemy-tank", 32, 32);
+    const cx = 16;
+    const cy = 16;
+    const radius = 14;
+    const points = Array.from({ length: 6 }, (_, i) => {
+      const angle = (Math.PI * 2 * i) / 6;
+      return new Phaser.Math.Vector2(
+        cx + Math.cos(angle) * radius,
+        cy + Math.sin(angle) * radius,
+      );
+    });
+    tank.fillStyle(0xffffff, 1);
+    tank.fillPoints(points, true);
+    tank.fillStyle(0xcccccc, 1);
+    tank.fillRect(22, 13, 6, 6);
+    tank.generateTexture(
+      "enemy-tank",
+      ENEMY.TANK.textureSize,
+      ENEMY.TANK.textureSize,
+    );
     tank.destroy();
   }
 
