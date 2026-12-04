@@ -21,6 +21,7 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite {
   public speed: number;
   public damage: number;
   public isAlive: boolean = true;
+  private difficultyApplied: boolean = false;
 
   /**
    * Ambient glow circle drawn behind the sprite. Owned by the enemy so it
@@ -37,7 +38,7 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite {
     hp: number,
     speed: number,
     damage: number,
-    tintColor: number,
+    public readonly tintColor: number,
   ) {
     super(scene, x, y, texture);
 
@@ -65,6 +66,16 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite {
     this.glow.setDepth(this.depth - 1);
   }
 
+  /** Scales max/current HP once at spawn so resume cannot apply it twice. */
+  public applyDifficulty(multiplier: number): void {
+    if (this.difficultyApplied || !Number.isFinite(multiplier)) {
+      return;
+    }
+    this.difficultyApplied = true;
+    this.maxHp = Math.round(this.maxHp * multiplier);
+    this.hp = this.maxHp;
+  }
+
   /**
    * Applies damage and triggers `die()` when HP drops to zero or below.
    */
@@ -73,10 +84,23 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite {
       return;
     }
     this.hp -= amount;
+    this.onDamaged();
+    this.scene.events.emit("enemy-damaged", { enemy: this });
     if (this.hp <= 0) {
       this.hp = 0;
       this.die();
     }
+  }
+
+  /** Optional visual reaction hook for subclasses (e.g. a boss HP bar). */
+  protected onDamaged(): void {}
+
+  /** Releases subclass-owned combat visuals before the sprite is destroyed. */
+  protected cleanupVisuals(): void {}
+
+  public destroy(fromScene?: boolean): void {
+    this.cleanupVisuals();
+    super.destroy(fromScene);
   }
 
   /**

@@ -56,6 +56,8 @@ export class VirtualJoystick {
       scene.input.on("pointerdown", this.onPointerDown, this);
       scene.input.on("pointermove", this.onPointerMove, this);
       scene.input.on("pointerup", this.onPointerUp, this);
+      scene.input.on("pointerupoutside", this.onPointerUp, this);
+      scene.input.on("pointercancel", this.onPointerUp, this);
     }
   }
 
@@ -101,6 +103,11 @@ export class VirtualJoystick {
 
   private onPointerUp(pointer: Phaser.Input.Pointer): void {
     if (!this.active || pointer.id !== this.touchId) return;
+    this.reset();
+  }
+
+  /** Clears the captured pointer without disturbing unrelated touches. */
+  reset(): void {
     this.active = false;
     this.touchId = -1;
     this.dx = 0;
@@ -127,6 +134,12 @@ export class VirtualJoystick {
   }
 
   destroy(): void {
+    this.scene.input.off("pointerdown", this.onPointerDown, this);
+    this.scene.input.off("pointermove", this.onPointerMove, this);
+    this.scene.input.off("pointerup", this.onPointerUp, this);
+    this.scene.input.off("pointerupoutside", this.onPointerUp, this);
+    this.scene.input.off("pointercancel", this.onPointerUp, this);
+    this.reset();
     this.base.destroy();
     this.thumb.destroy();
   }

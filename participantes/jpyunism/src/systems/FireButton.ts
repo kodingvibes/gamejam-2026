@@ -14,9 +14,12 @@ export class FireButton {
   private y: number;
   private readonly radius: number;
   private pressed: boolean = false;
+  private held: boolean = false;
   private touchId: number = -1;
+  private readonly scene: Phaser.Scene;
 
   constructor(scene: Phaser.Scene, x: number, y: number, radius: number) {
+    this.scene = scene;
     this.x = x;
     this.y = y;
     this.radius = radius;
@@ -43,16 +46,20 @@ export class FireButton {
     if (hasTouch) {
       scene.input.on("pointerdown", this.onPointerDown, this);
       scene.input.on("pointerup", this.onPointerUp, this);
+      scene.input.on("pointerupoutside", this.onPointerUp, this);
+      scene.input.on("pointercancel", this.onPointerUp, this);
     }
   }
 
   private onPointerDown(pointer: Phaser.Input.Pointer): void {
+    if (this.held) return;
     // Only activate if the touch is within the button radius
     const dx = pointer.x - this.x;
     const dy = pointer.y - this.y;
     if (dx * dx + dy * dy > this.radius * this.radius) return;
 
     this.pressed = true;
+    this.held = true;
     this.touchId = pointer.id;
     this.bg.setFillStyle(0xff0000, 0.35);
   }
@@ -60,6 +67,8 @@ export class FireButton {
   private onPointerUp(pointer: Phaser.Input.Pointer): void {
     if (pointer.id !== this.touchId) return;
     this.touchId = -1;
+    this.pressed = false;
+    this.held = false;
     this.bg.setFillStyle(0xff0000, 0.15);
   }
 
@@ -67,12 +76,24 @@ export class FireButton {
    * Returns `true` exactly once per press cycle.
    * Call once per frame from GameScene.update().
    */
+  isHeld(): boolean {
+    return this.held;
+  }
+
   consumePressed(): boolean {
     if (this.pressed) {
       this.pressed = false;
       return true;
     }
     return false;
+  }
+
+  /** Clears the captured touch without affecting unrelated pointers. */
+  reset(): void {
+    this.touchId = -1;
+    this.pressed = false;
+    this.held = false;
+    this.bg.setFillStyle(0xff0000, 0.15);
   }
 
   /** Reposition the button (used on resize). */
@@ -84,6 +105,11 @@ export class FireButton {
   }
 
   destroy(): void {
+    this.scene.input.off("pointerdown", this.onPointerDown, this);
+    this.scene.input.off("pointerup", this.onPointerUp, this);
+    this.scene.input.off("pointerupoutside", this.onPointerUp, this);
+    this.scene.input.off("pointercancel", this.onPointerUp, this);
+    this.reset();
     this.bg.destroy();
     this.label.destroy();
   }

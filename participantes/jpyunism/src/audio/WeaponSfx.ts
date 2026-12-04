@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+import { FX } from "../core/Constants";
 
 /**
  * Procedurally synthesized weapon-shot sounds.
@@ -26,6 +27,7 @@ const PITCH: Record<string, number> = {
 };
 
 const DEFAULT_PITCH = 480;
+let lastElectricSfxAtMs = -Infinity;
 
 /**
  * Play a short synthesized blip for the given weapon name. Safe to call
@@ -44,6 +46,17 @@ export function playWeaponSfx(
   const ctx = sound.context;
   if (ctx.state !== "running") {
     return;
+  }
+
+  const nowMs = ctx.currentTime * 1000;
+  if (
+    weaponName === "Electric" &&
+    nowMs - lastElectricSfxAtMs < FX.ELECTRIC_SFX_MIN_INTERVAL_MS
+  ) {
+    return;
+  }
+  if (weaponName === "Electric") {
+    lastElectricSfxAtMs = nowMs;
   }
 
   const freq = PITCH[weaponName] ?? DEFAULT_PITCH;

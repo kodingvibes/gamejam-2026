@@ -2,6 +2,9 @@ import Phaser from "phaser";
 import { AudioManager } from "../audio/AudioManager";
 import { AudioSettings } from "../store/AudioSettings";
 import { scaleFactor, scaledFont } from "../core/layout";
+import { VISUAL_HEX, VISUAL_TOKENS } from "./VisualTokens";
+import { SETTINGS } from "../core/Constants";
+import { loadSettings, saveSettings } from "../systems/SettingsStore";
 
 /**
  * Reusable settings overlay for `MenuScene` and the `GameScene` pause overlay.
@@ -28,9 +31,9 @@ import { scaleFactor, scaledFont } from "../core/layout";
  *   - `destroy()` — same as `hide()` but also releases the debounce timer
  */
 
-const PANEL_BG_COLOR = 0x10102a;
+const PANEL_BG_COLOR = VISUAL_HEX.panel;
 const PANEL_BG_ALPHA = 0.95;
-const PANEL_STROKE_COLOR = 0x00ffff;
+const PANEL_STROKE_COLOR = VISUAL_HEX.cyan;
 
 const SLIDER_PADDING_X = 40;
 const SLIDER_TRACK_HEIGHT = 6;
@@ -73,6 +76,8 @@ export class SettingsPanel {
   private trackFill!: Phaser.GameObjects.Rectangle;
   private valueLabel!: Phaser.GameObjects.Text;
   private muteLabel!: Phaser.GameObjects.Text;
+  private shakeLabel!: Phaser.GameObjects.Text;
+  private keydownShakeHandler: (() => void) | null = null;
 
   private debounceTimer: Phaser.Time.TimerEvent | null = null;
   private isDragging: boolean = false;
@@ -104,8 +109,8 @@ export class SettingsPanel {
     const x = width / 2;
     const y = height / 2;
 
-    const PANEL_WIDTH = Math.round(360 * s);
-    const PANEL_HEIGHT = Math.round(220 * s);
+    const PANEL_WIDTH = Math.round(SETTINGS.PANEL_W * s);
+    const PANEL_HEIGHT = Math.round(SETTINGS.PANEL_H * s);
 
     const container = this.scene.add.container(x, y);
     container.setDepth(2100);
@@ -125,7 +130,7 @@ export class SettingsPanel {
 
     // Title.
     const title = this.scene.add.text(0, -PANEL_HEIGHT / 2 + Math.round(28 * s), "SETTINGS", {
-      fontFamily: "monospace",
+      fontFamily: VISUAL_TOKENS.fontMono,
       fontSize: scaledFont(18, s),
       color: TITLE_COLOR,
     });
@@ -179,7 +184,7 @@ export class SettingsPanel {
       Math.round(SLIDER_Y * s) - Math.round(26 * s),
       "VOLUME",
       {
-        fontFamily: "monospace",
+        fontFamily: VISUAL_TOKENS.fontMono,
         fontSize: scaledFont(12, s),
         color: VOLUME_LABEL_COLOR,
       },
@@ -193,7 +198,7 @@ export class SettingsPanel {
       Math.round(SLIDER_Y * s) - Math.round(26 * s),
       `${Math.round(initialVol * 100)}%`,
       {
-        fontFamily: "monospace",
+        fontFamily: VISUAL_TOKENS.fontMono,
         fontSize: scaledFont(12, s),
         color: VALUE_LABEL_COLOR,
       },
@@ -236,7 +241,7 @@ export class SettingsPanel {
     container.add(muteBtn);
 
     const muteLabel = this.scene.add.text(0, Math.round(MUTE_BTN_Y * s), "[ MUTE ]", {
-      fontFamily: "monospace",
+      fontFamily: VISUAL_TOKENS.fontMono,
       fontSize: scaledFont(14, s),
       color: MUTE_LABEL_COLOR,
     });
@@ -257,12 +262,59 @@ export class SettingsPanel {
       this.refreshMuteLabel();
     });
 
+    // ---------- Screen shake toggle ----------
+    const shakeBtn = this.scene.add.rectangle(
+      0,
+      Math.round(SETTINGS.SHAKE_BTN_Y * s),
+      Math.round(SETTINGS.SHAKE_BTN_W * s),
+      Math.round(SETTINGS.SHAKE_BTN_H * s),
+      0x1a1a3a,
+      1,
+    );
+    shakeBtn.setStrokeStyle(2, PANEL_STROKE_COLOR, 1);
+    shakeBtn.setInteractive({ useHandCursor: true });
+    container.add(shakeBtn);
+
+    const shakeLabel = this.scene.add.text(
+      0,
+      Math.round(SETTINGS.SHAKE_BTN_Y * s),
+      "",
+      {
+        fontFamily: VISUAL_TOKENS.fontMono,
+        fontSize: scaledFont(12, s),
+        color: "#ffffff",
+      },
+    );
+    shakeLabel.setOrigin(0.5);
+    shakeLabel.setInteractive({ useHandCursor: true });
+    container.add(shakeLabel);
+    this.shakeLabel = shakeLabel;
+    this.refreshShakeLabel();
+
+    const toggleShake = (): void => {
+      const current = loadSettings();
+      saveSettings({ ...current, screenShake: !current.screenShake });
+      this.refreshShakeLabel();
+    };
+    shakeBtn.on("pointerdown", toggleShake);
+    shakeLabel.on("pointerdown", toggleShake);
+    this.keydownShakeHandler = toggleShake;
+    this.scene.input.keyboard?.on(
+      `keydown-${SETTINGS.SHAKE_TOGGLE_KEY}`,
+      this.keydownShakeHandler,
+    );
+
     // ---------- Hint ----------
-    const hint = this.scene.add.text(0, PANEL_HEIGHT / 2 - Math.round(28 * s), "Press ESC to close", {
-      fontFamily: "monospace",
-      fontSize: scaledFont(11, s),
-      color: "#888888",
-    });
+    const hint = this.scene.add.text(
+      0,
+      -PANEL_HEIGHT / 2 + Math.round(54 * s),
+      "T toggles shake  ·  ESC to close",
+      {
+        fontFamily: VISUAL_TOKENS.fontMono,
+        fontSize: scaledFont(11, s),
+        color: "#888888",
+      },
+    );
     hint.setOrigin(0.5);
     container.add(hint);
 
@@ -277,6 +329,13 @@ export class SettingsPanel {
       return;
     }
     this.detachDragHandlers();
+    if (this.keydownShakeHandler) {
+      this.scene.input.keyboard?.off(
+        `keydown-${SETTINGS.SHAKE_TOGGLE_KEY}`,
+        this.keydownShakeHandler,
+      );
+      this.keydownShakeHandler = null;
+    }
     this.clearDebounceTimer();
     this.container.destroy(true);
     this.container = null;
@@ -370,6 +429,12 @@ export class SettingsPanel {
     if (this.valueLabel) {
       this.valueLabel.setText(`${Math.round(volume * 100)}%`);
     }
+  }
+
+  private refreshShakeLabel(): void {
+    if (!this.shakeLabel) return;
+    const enabled = loadSettings().screenShake;
+    this.shakeLabel.setText(`[ SCREEN SHAKE: ${enabled ? "ON" : "OFF"} ]`);
   }
 
   private refreshMuteLabel(): void {
