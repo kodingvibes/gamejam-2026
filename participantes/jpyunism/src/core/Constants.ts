@@ -310,8 +310,10 @@ export const POWERUP_SELECT = {
 } as const;
 
 export const SETTINGS = {
+  STORAGE_KEY: "neon-drift:settings",
+  DEFAULT_SCREEN_SHAKE: true,
   PANEL_W: 360,
-  PANEL_H: 220,
+  PANEL_H: 280,
   PANEL_BG: 0x10102a,
   PANEL_ALPHA: 0.95,
   PANEL_BORDER: 0x00ffff,
@@ -329,6 +331,11 @@ export const SETTINGS = {
   MUTE_BTN_H: 36,
   MUTE_BTN_Y: 80,
   MUTE_LABEL_FONT_SIZE: "14px",
+  SHAKE_BTN_Y: 116,
+  SHAKE_BTN_W: 190,
+  SHAKE_BTN_H: 36,
+  SHAKE_FONT_SIZE: "12px",
+  SHAKE_TOGGLE_KEY: "T",
   HINT_FONT_SIZE: "11px",
 } as const;
 
@@ -371,6 +378,29 @@ export const PAUSE = {
 export const CAMERA = {
   FOLLOW_LERP_X: 0.1,
   FOLLOW_LERP_Y: 0.1,
+  PLAYER_HURT_SHAKE_MS: 80,
+  PLAYER_HURT_SHAKE_INTENSITY: 0.002,
+  TANK_DEATH_SHAKE_MS: 140,
+  TANK_DEATH_SHAKE_INTENSITY: 0.004,
+} as const;
+
+// ─── Bounded combat feedback ────────────────────────────────────────────
+export const FX = {
+  MAX_PARTICLES: 80,
+  HIT_FLASH_MS: 60,
+  HIT_PARTICLES: 3,
+  DEATH_PARTICLES: 12,
+  MUZZLE_PARTICLES: 3,
+  HIT_LIFETIME_MS: 140,
+  DEATH_LIFETIME_MS: 260,
+  MUZZLE_LIFETIME_MS: 120,
+  PARTICLE_RADIUS: 2.5,
+  HIT_PARTICLE_SPEED: 70,
+  DEATH_PARTICLE_SPEED: 120,
+  MUZZLE_PARTICLE_SPEED: 90,
+  MUZZLE_OFFSET: 14,
+  MUZZLE_SPREAD_RAD: 0.35,
+  ELECTRIC_SFX_MIN_INTERVAL_MS: 120,
 } as const;
 
 // ─── Colors (shared) ────────────────────────────────────────────────────
@@ -383,6 +413,7 @@ export const COLOR = {
   CORAL: "#ff5577",
   AMBER: "#ffc857",
   TANK: "#d65cff",
+  WHITE_HEX: 0xffffff,
   CYAN_HEX: 0x35f2ff,
   CORAL_HEX: 0xff5577,
   AMBER_HEX: 0xffc857,

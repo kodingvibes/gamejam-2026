@@ -24,6 +24,9 @@ export type TestSceneSnapshot = {
   wave: TestWaveSnapshot | null;
   powerUps: Array<{ id: string; remainingMs: number | null }>;
   activeCombatFx: number;
+  combatFxSpawned: number;
+  cameraShakeActive: boolean;
+  screenShake: boolean;
   paused: boolean;
   enemyCount: number;
   enemyProjectiles: number;
@@ -39,6 +42,7 @@ export interface NeonDriftTestApi {
   spawnShooter(): void;
   spawnEnemyType(kind: "chaser" | "shooter" | "tank"): void;
   killAllEnemies(): void;
+  forcePlayerDamage(): void;
 }
 
 function activeGameScene(game: Phaser.Game): GameScene | null {
@@ -67,6 +71,9 @@ export function installTestBridge(game: Phaser.Game): void {
           wave: null,
           powerUps: [],
           activeCombatFx: 0,
+          combatFxSpawned: 0,
+          cameraShakeActive: false,
+          screenShake: false,
           paused: false,
           enemyCount: 0,
           enemyProjectiles: 0,
@@ -93,6 +100,9 @@ export function installTestBridge(game: Phaser.Game): void {
     },
     killAllEnemies(): void {
       activeGameScene(game)?.killAllEnemiesForTest();
+    },
+    forcePlayerDamage(): void {
+      activeGameScene(game)?.forcePlayerDamageForTest();
     },
   };
 }

@@ -112,6 +112,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
     this.lastDamageTime = time;
     this.invulnerableUntil = time + 500; // 500ms i-frames
+    this.emit("player-damaged");
 
     if (this.hp <= 0) {
       this.hp = 0;
@@ -194,6 +195,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     weapon.lastFiredAt = time;
     this.shotsFired += 1;
     playWeaponSfx(this.scene, weapon.name);
+    this.emit("weapon-fired", this.aimAngle);
   }
 
   public get hpPercent(): number {

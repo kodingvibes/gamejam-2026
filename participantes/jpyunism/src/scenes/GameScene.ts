@@ -18,12 +18,14 @@ import { HUD } from "../ui/HUD";
 import { AudioManager } from "../audio/AudioManager";
 import { SettingsPanel } from "../ui/SettingsPanel";
 import { EventBus, SPECTACLE_ENTRANCE, SPECTACLE_ACTION, SPECTACLE_HIT } from "../core/EventBus";
-import { ENEMY, GAME, PAUSE } from "../core/Constants";
+import { CAMERA, ENEMY, GAME, PAUSE } from "../core/Constants";
 import { VirtualJoystick } from "../systems/VirtualJoystick";
 import { FireButton } from "../systems/FireButton";
 import { MobileBootstrap } from "../systems/MobileBootstrap";
 import { RotateOverlay } from "../systems/RotateOverlay";
 import type { TestSceneSnapshot } from "../testing/TestBridge";
+import { CombatVfx } from "../systems/CombatVfx";
+import { loadSettings } from "../systems/SettingsStore";
 
 /** Battle-track pool. Keys are mirrored in the preload() loader below. */
 const BATTLE_TRACK_KEYS = [
@@ -77,6 +79,8 @@ export class GameScene extends Phaser.Scene {
    * repositioned each frame so it follows the sprite without allocating.
    */
   private playerGlow: Phaser.GameObjects.Arc | null = null;
+  private combatVfx!: CombatVfx;
+  private cameraShakeUntilMs: number = 0;
 
   /** Track keyboard handlers for cleanup in shutdown(). */
   private keydownQHandler!: (event: KeyboardEvent) => void;
@@ -264,6 +268,12 @@ export class GameScene extends Phaser.Scene {
     // which enemy subtype emits the event.
     this.events.on("enemy-killed", this.onEnemyKilled, this);
 
+    // Bounded cosmetic feedback. VFX only read state; they never change combat.
+    this.combatVfx = new CombatVfx(this);
+    this.events.on("enemy-damaged", this.onEnemyDamaged, this);
+    this.player.on("player-damaged", this.onPlayerDamaged, this);
+    this.player.on("weapon-fired", this.onWeaponFired, this);
+
     // Persist this run's coins when the player dies, then hand off to the
     // game-over scene with a snapshot of the run summary.
     this.player.on("player-died", this.onPlayerDied, this);
@@ -384,7 +394,10 @@ export class GameScene extends Phaser.Scene {
         spawnIntervalMs: this.waveManager.currentSpawnIntervalMs,
       },
       powerUps: this.levelUpManager.getActivePowerUps(this.time.now),
-      activeCombatFx: 0,
+      activeCombatFx: this.combatVfx.activeCount,
+      combatFxSpawned: this.combatVfx.totalSpawned,
+      cameraShakeActive: this.time.now < this.cameraShakeUntilMs,
+      screenShake: loadSettings().screenShake,
       paused: this.isPaused || this.levelUpManager.isChoosing,
       enemyCount: (this.enemies.getChildren() as Enemy[]).filter(
         (enemy) => enemy.isAlive,
@@ -433,6 +446,11 @@ export class GameScene extends Phaser.Scene {
     enemy.applyDifficulty(this.waveManager.difficultyMultiplier);
   }
 
+  /** Dev-only: applies one real hit so camera/settings integration is observable. */
+  public forcePlayerDamageForTest(): void {
+    this.player.takeDamage(1, this.time.now);
+  }
+
   /** Dev-only: kills every live enemy through the normal damage path. */
   public killAllEnemiesForTest(): void {
     for (const enemy of this.enemies.getChildren() as Enemy[]) {
@@ -463,7 +481,11 @@ export class GameScene extends Phaser.Scene {
     this.input.keyboard?.off("keydown-Q", this.keydownQHandler);
     this.input.keyboard?.off("keydown-ESC", this.keydownEscHandler);
     this.events.off("enemy-killed", this.onEnemyKilled, this);
+    this.events.off("enemy-damaged", this.onEnemyDamaged, this);
     this.player.off("player-died", this.onPlayerDied, this);
+    this.player.off("player-damaged", this.onPlayerDamaged, this);
+    this.player.off("weapon-fired", this.onWeaponFired, this);
+    this.combatVfx?.destroy();
     this.waveManager?.stop();
     this.audio?.destroy();
     this.settingsPanel?.destroy();
@@ -706,11 +728,36 @@ export class GameScene extends Phaser.Scene {
   }): void {
     const { x, y, enemy } = payload;
 
+    this.combatVfx.enemyDeath(enemy);
+    if (enemy instanceof TankEnemy) {
+      this.shakeScreen(CAMERA.TANK_DEATH_SHAKE_MS, CAMERA.TANK_DEATH_SHAKE_INTENSITY);
+    }
+
     this.waveManager.onEnemyKilled(x, y);
     this.levelUpManager.onEnemyKilled();
 
     this.dropLoot(x, y, enemy);
     this.maybeExplode(x, y);
+  }
+
+  private onEnemyDamaged(payload: { enemy: Enemy }): void {
+    this.combatVfx.enemyHit(payload.enemy);
+  }
+
+  private onPlayerDamaged(): void {
+    this.shakeScreen(CAMERA.PLAYER_HURT_SHAKE_MS, CAMERA.PLAYER_HURT_SHAKE_INTENSITY);
+  }
+
+  private onWeaponFired(angle: number): void {
+    this.combatVfx.muzzle(this.player, angle);
+  }
+
+  private shakeScreen(durationMs: number, intensity: number): void {
+    if (!loadSettings().screenShake) {
+      return;
+    }
+    this.cameraShakeUntilMs = this.time.now + durationMs;
+    this.cameras.main.shake(durationMs, intensity);
   }
 
   private dropLoot(x: number, y: number, enemy: Enemy): void {

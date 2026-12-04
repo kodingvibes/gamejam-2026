@@ -38,7 +38,7 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite {
     hp: number,
     speed: number,
     damage: number,
-    tintColor: number,
+    public readonly tintColor: number,
   ) {
     super(scene, x, y, texture);
 
@@ -85,6 +85,7 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite {
     }
     this.hp -= amount;
     this.onDamaged();
+    this.scene.events.emit("enemy-damaged", { enemy: this });
     if (this.hp <= 0) {
       this.hp = 0;
       this.die();
