@@ -23,7 +23,9 @@ Plan: `docs/superpowers/plans/2026-12-04-neon-drift-gameplay-visual-polish.md`
 | `npx playwright test test-run-lifecycle.spec.ts --repeat-each=3` | 21/21 PASS |
 | `npx playwright test test-effects.spec.ts` | 4/4 PASS, sin errores de consola |
 
-La suite final quedó en 36 tests unitarios y 27 tests Playwright. Los tests de navegador no registraron errores de página ni de consola.
+La suite final quedó en 38 tests unitarios y 29 tests Playwright. Los tests de navegador no registraron errores de página ni de consola.
+
+La revisión final del branch detectó y corrigió tres defectos Important: Shield Surge no llenaba el escudo máximo ampliado, los flags de buffs temporales sobrevivían al reinicio de escena, y Triple Shot no tenía efecto. Quedaron cubiertos por `test-final-fixes.spec.ts` y `tests/unit/shotPattern.test.ts`. Dos hallazgos menores quedaron diferidos: daño de proyectil enemigo hardcodeado y re-anclaje de un segundo toque en un joystick ya activo.
 
 ## Evidencia del soak de ciclo de vida
 
