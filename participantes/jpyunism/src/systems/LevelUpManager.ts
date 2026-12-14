@@ -1,6 +1,13 @@
 import Phaser from "phaser";
 import { Player } from "../entities/Player";
 import { PowerUpSelect } from "../ui/PowerUpSelect";
+import { LEVEL_UP } from "../core/Constants";
+import {
+  pruneExpiredPowerUps,
+  refreshTimedPowerUp,
+  selectPowerUpOffers,
+  type PowerUpActivity,
+} from "./PowerUpStacking";
 
 // Augment Player with power-up-only fields. The base Player class doesn't
 // know about power-ups — the manager is the source of truth for these.
@@ -12,8 +19,8 @@ declare module "../entities/Player" {
 }
 
 /**
- * One row in the power-up catalogue. `apply` runs when the player picks the
- * option; `remove` (optional) runs when a timed buff expires.
+ * One row in the power-up catalogue. Stat effects are recomputed from the
+ * player's post-meta bases; non-stat effects use apply/remove flags.
  */
 export interface PowerUpOption {
   id: string;
@@ -25,27 +32,32 @@ export interface PowerUpOption {
   remove?: (player: Player, scene: Phaser.Scene) => void;
 }
 
+export interface ActivePowerUpView extends PowerUpActivity {
+  name: string;
+  remainingMs: number | null;
+}
+
 /**
  * Drives the level-up loop: every N kills, pause the scene, let the player
- * pick one of three random power-ups, then resume. The pick UI is now
- * `PowerUpSelect` (Phase 7).
+ * pick one of three random power-ups, then resume.
  */
 export class LevelUpManager {
   public level: number = 1;
   public killsThisLevel: number = 0;
-  public killsRequired: number = 8;
+  public killsRequired: number = LEVEL_UP.KILLS_REQUIRED_BASE;
+  public isChoosing: boolean = false;
 
-  /** Active timed power-ups: id → expiry timestamp in ms (scene time). */
-  private readonly activePowerUps: Map<string, number> = new Map();
-  /** Permanent-run power-ups currently applied. */
-  private readonly permanentPowerUps: Set<string> = new Set();
+  /** Single entry per effect; refreshes replace expiry instead of stacking. */
+  private activePowerUps: PowerUpActivity[] = [];
   /** Cache of the catalog so we don't rebuild it on every offer. */
   private powerUpPool: PowerUpOption[] | null = null;
 
   constructor(
     private readonly scene: Phaser.Scene,
     private readonly player: Player,
-  ) {}
+  ) {
+    this.scene.events.once(Phaser.Scenes.Events.SHUTDOWN, this.shutdown, this);
+  }
 
   /**
    * Bumps the kill counter and triggers the level-up prompt when the
@@ -59,26 +71,60 @@ export class LevelUpManager {
   }
 
   /**
-   * Pause the scene, present 3 random options via `PowerUpSelect`, and
-   * apply the chosen one when the promise resolves. Scene pause/resume
-   * happens here so the caller (GameScene) doesn't have to think about it.
+   * Pause the scene, present up to three useful options via PowerUpSelect,
+   * and apply the chosen one when the promise resolves.
    */
   public offerPowerUp(): void {
-    this.scene.scene.pause();
+    if (this.isChoosing) {
+      return;
+    }
 
-    const pool = this.getPowerUpPool();
-    const choices = this.pickRandom(pool, 3);
+    const choices = selectPowerUpOffers(
+      this.getPowerUpPool(),
+      this.activePowerUps,
+      LEVEL_UP.OFFER_COUNT,
+    );
+    if (choices.length === 0) {
+      this.completeLevel();
+      return;
+    }
+
+    this.isChoosing = true;
+    this.scene.scene.pause();
 
     PowerUpSelect.show(this.scene, choices, this.level).then((selected) => {
       if (selected) {
         this.applyPowerUp(selected.id);
       }
       this.scene.scene.resume();
-
-      this.level += 1;
-      this.killsThisLevel = 0;
-      this.killsRequired += 4;
+      this.isChoosing = false;
+      this.completeLevel();
     });
+  }
+
+  /** Read-only state for the HUD, including display names and expiry. */
+  public getActivePowerUps(time: number): ActivePowerUpView[] {
+    const pool = this.getPowerUpPool();
+    return this.activePowerUps.map((entry) => {
+      const definition = pool.find((option) => option.id === entry.id);
+      return {
+        ...entry,
+        name: definition?.name ?? entry.id,
+        remainingMs:
+          entry.expiresAt === null
+            ? null
+            : Math.max(0, entry.expiresAt - time),
+      };
+    });
+  }
+
+  /** Backwards-compatible timed snapshot used by the E2E bridge. */
+  public getActiveTimedPowerUps(
+    time: number,
+  ): Array<{ id: string; remainingMs: number | null }> {
+    return this.getActivePowerUps(time)
+      .filter((entry) => !entry.permanent)
+      .map((entry) => ({ id: entry.id, remainingMs: entry.remainingMs }));
   }
 
   /**
@@ -88,85 +134,54 @@ export class LevelUpManager {
     if (this.powerUpPool) {
       return this.powerUpPool;
     }
-    const sceneRef = this.scene;
 
     this.powerUpPool = [
       {
         id: "speed-boost",
         name: "Overclock",
-        description: "+15% move speed (30s)",
-        duration: 30_000,
-        apply: (p) => {
-          p.speed = Math.round(p.speed * 1.15);
-        },
-        remove: (p) => {
-          p.speed = Math.round(p.speed / 1.15);
-        },
+        description: `+${Math.round(LEVEL_UP.SPEED_BOOST_PCT * 100)}% move speed (${Math.round(LEVEL_UP.TIMED_DURATION_MS / 1000)}s)`,
+        duration: LEVEL_UP.TIMED_DURATION_MS,
+        apply: () => undefined,
       },
       {
         id: "damage-boost",
         name: "Damage Amp",
-        description: "+20% damage to all weapons (30s)",
-        duration: 30_000,
-        apply: (p) => {
-          for (const w of p.weapons) {
-            w.damage = Math.round(w.damage * 1.2);
-          }
-        },
-        remove: (p) => {
-          for (const w of p.weapons) {
-            w.damage = Math.round(w.damage / 1.2);
-          }
-        },
+        description: `+${Math.round(LEVEL_UP.DAMAGE_BOOST_PCT * 100)}% damage to all weapons (${Math.round(LEVEL_UP.TIMED_DURATION_MS / 1000)}s)`,
+        duration: LEVEL_UP.TIMED_DURATION_MS,
+        apply: () => undefined,
       },
       {
         id: "cadence-boost",
         name: "Cadence Boost",
-        description: "+30% fire rate (30s)",
-        duration: 30_000,
-        apply: (p) => {
-          for (const w of p.weapons) {
-            w.cooldown = Math.round(w.cooldown * 0.7);
-          }
-        },
-        remove: (p) => {
-          for (const w of p.weapons) {
-            w.cooldown = Math.round(w.cooldown / 0.7);
-          }
-        },
+        description: `+${Math.round(LEVEL_UP.CADENCE_BOOST_PCT * 100)}% fire rate (${Math.round(LEVEL_UP.TIMED_DURATION_MS / 1000)}s)`,
+        duration: LEVEL_UP.TIMED_DURATION_MS,
+        apply: () => undefined,
       },
       {
         id: "shield-boost",
         name: "Shield Surge",
-        description: "+50 max shield (filled) for 30s",
-        duration: 30_000,
-        apply: (p) => {
-          p.maxShield += 50;
-          p.shield = p.maxShield;
-        },
-        remove: (p) => {
-          p.maxShield = Math.max(0, p.maxShield - 50);
-          p.shield = Math.min(p.shield, p.maxShield);
-        },
+        description: `+${LEVEL_UP.SHIELD_SURGE_AMOUNT} max shield (filled) for ${Math.round(LEVEL_UP.TIMED_DURATION_MS / 1000)}s`,
+        duration: LEVEL_UP.TIMED_DURATION_MS,
+        apply: () => undefined,
       },
       {
         id: "bouncing-shots",
         name: "Bouncing Rounds",
         description: "Projectiles bounce once on enemy hit",
         duration: -1,
-        apply: (p) => {
-          p.bouncingShots = true;
+        apply: (player) => {
+          player.bouncingShots = true;
         },
       },
       {
         id: "triple-shot",
         name: "Triple Shot",
-        description: "Fire 3 projectiles in spread (15s)",
-        duration: 15_000,
-        apply: (_p, scene) => {
+        description: `Fire 3 projectiles in spread (${Math.round(LEVEL_UP.SHORT_DURATION_MS / 1000)}s)`,
+        duration: LEVEL_UP.SHORT_DURATION_MS,
+        apply: (_player, scene) => {
           scene.data.set("triple-shot-active", true);
         },
-        remove: (_p, scene) => {
+        remove: (_player, scene) => {
           scene.data.set("triple-shot-active", false);
         },
       },
@@ -174,90 +189,126 @@ export class LevelUpManager {
         id: "temp-shield",
         name: "Temp Shield",
         description: "Absorbs 1 hit, then breaks",
-        duration: 30_000,
-        apply: (p) => {
-          p.tempShieldActive = true;
+        duration: LEVEL_UP.TIMED_DURATION_MS,
+        apply: (player) => {
+          player.tempShieldActive = true;
         },
-        remove: (p) => {
-          p.tempShieldActive = false;
+        remove: (player) => {
+          player.tempShieldActive = false;
         },
       },
       {
         id: "explosion-on-kill",
         name: "Chain Reaction",
-        description: "Enemies explode on death (40px, 10dmg)",
-        duration: 30_000,
-        apply: (_p, scene) => {
+        description: `Enemies explode on death (${LEVEL_UP.EXPLOSION_RADIUS}px, ${LEVEL_UP.EXPLOSION_DAMAGE} dmg)`,
+        duration: LEVEL_UP.TIMED_DURATION_MS,
+        apply: (_player, scene) => {
           scene.data.set("explosion-on-kill-active", true);
         },
-        remove: (_p, scene) => {
+        remove: (_player, scene) => {
           scene.data.set("explosion-on-kill-active", false);
         },
       },
       {
         id: "piercing-shots",
         name: "Piercing Rounds",
-        description: "Bullets pass through enemies (15s)",
-        duration: 15_000,
-        apply: (_p, scene) => {
+        description: `Bullets pass through enemies (${Math.round(LEVEL_UP.SHORT_DURATION_MS / 1000)}s)`,
+        duration: LEVEL_UP.SHORT_DURATION_MS,
+        apply: (_player, scene) => {
           scene.data.set("piercing-shots-active", true);
         },
-        remove: (_p, scene) => {
+        remove: (_player, scene) => {
           scene.data.set("piercing-shots-active", false);
         },
       },
     ];
 
-    // Suppress unused-warning on the sceneRef alias — kept for future
-    // power-ups that need direct scene access during apply().
-    void sceneRef;
     return this.powerUpPool;
   }
 
   /**
-   * Look up a power-up by id, apply it, and register its expiry if timed.
+   * Applies a new effect or refreshes an already-active timed one. Every
+   * stat modifier is then rebuilt from the player's immutable bases.
    */
   public applyPowerUp(id: string): void {
-    const pool = this.getPowerUpPool();
-    const opt = pool.find((p) => p.id === id);
-    if (!opt) {
+    const option = this.getPowerUpPool().find((entry) => entry.id === id);
+    if (!option) {
       return;
     }
 
-    opt.apply(this.player, this.scene);
-
-    if (opt.duration === -1) {
-      this.permanentPowerUps.add(id);
-    } else {
-      const expiry = this.scene.time.now + opt.duration;
-      this.activePowerUps.set(id, expiry);
-    }
-  }
-
-  /**
-   * Per-frame check for expired timed buffs. Call from GameScene.update().
-   */
-  public update(time: number): void {
-    if (this.activePowerUps.size === 0) {
-      return;
-    }
-    for (const [id, expiry] of this.activePowerUps) {
-      if (time >= expiry) {
-        const opt = this.getPowerUpPool().find((p) => p.id === id);
-        if (opt?.remove) {
-          opt.remove(this.player, this.scene);
-        }
-        this.activePowerUps.delete(id);
+    if (option.duration === -1) {
+      const alreadyOwned = this.activePowerUps.some(
+        (entry) => entry.id === id && entry.permanent,
+      );
+      if (alreadyOwned) {
+        return;
       }
+      this.activePowerUps = [
+        ...this.activePowerUps,
+        { id, permanent: true, expiresAt: null, stacks: 1 },
+      ];
+      option.apply(this.player, this.scene);
+      this.recomputeModifiers();
+      return;
+    }
+
+    const wasActive = this.activePowerUps.some(
+      (entry) => entry.id === id && !entry.permanent,
+    );
+    this.activePowerUps = refreshTimedPowerUp(
+      this.activePowerUps,
+      id,
+      option.duration,
+      this.scene.time.now,
+    );
+
+    if (!wasActive) {
+      option.apply(this.player, this.scene);
+    }
+    this.recomputeModifiers();
+    if (!wasActive && id === "shield-boost") {
+      this.player.shield = this.player.maxShield;
     }
   }
 
-  /**
-   * Helper: returns `count` random unique entries from `pool`.
-   */
-  private pickRandom(pool: PowerUpOption[], count: number): PowerUpOption[] {
-    const copy = pool.slice();
-    Phaser.Utils.Array.Shuffle(copy);
-    return copy.slice(0, Math.min(count, copy.length));
+  /** Per-frame check for expired timed buffs. Call from GameScene.update(). */
+  public update(time: number): void {
+    const expired = this.activePowerUps.filter(
+      (entry) => entry.expiresAt !== null && time >= entry.expiresAt,
+    );
+    if (expired.length === 0) {
+      return;
+    }
+
+    this.activePowerUps = pruneExpiredPowerUps(this.activePowerUps, time);
+    for (const entry of expired) {
+      const option = this.getPowerUpPool().find((item) => item.id === entry.id);
+      option?.remove?.(this.player, this.scene);
+    }
+    this.recomputeModifiers();
+  }
+
+  /** Resets run-scoped effects when the scene shuts down or restarts. */
+  public shutdown(): void {
+    for (const entry of this.activePowerUps) {
+      const option = this.getPowerUpPool().find((item) => item.id === entry.id);
+      option?.remove?.(this.player, this.scene);
+    }
+    this.activePowerUps = [];
+    this.isChoosing = false;
+  }
+
+  private recomputeModifiers(): void {
+    const pool = this.getPowerUpPool();
+    const activeDefinitions = this.activePowerUps
+      .map((entry) => pool.find((option) => option.id === entry.id))
+      .filter((option): option is PowerUpOption => option !== undefined);
+    this.player.recomputePowerUpModifiers(activeDefinitions);
+  }
+
+  private completeLevel(): void {
+    this.level += 1;
+    this.killsThisLevel = 0;
+    this.killsRequired += LEVEL_UP.KILLS_INCREMENT;
   }
 }

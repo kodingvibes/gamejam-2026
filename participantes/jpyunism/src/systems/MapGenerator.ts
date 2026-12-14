@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+import { VISUAL_HEX } from "../ui/VisualTokens";
 
 /**
  * Builds the neon arena: a solid border wall plus a scatter of pillar
@@ -131,11 +132,11 @@ export class MapGenerator {
       // border. Sized just larger than the pillar so it reads as bloom
       // rather than a halo. Per-pillar alpha tween is staggered so the
       // arena doesn't pulse in unison (would feel mechanical).
-      const glow = scene.add.circle(x, y, half + 6, 0x00ffff, 0.08);
+      const glow = scene.add.circle(x, y, half + 6, VISUAL_HEX.cyan, 0.04);
       glow.setDepth(pillar.depth - 1);
       scene.tweens.add({
         targets: glow,
-        alpha: 0.18,
+        alpha: 0.08,
         duration: 1500 + Math.floor(Math.random() * 800),
         yoyo: true,
         repeat: -1,
@@ -156,9 +157,9 @@ export class MapGenerator {
   private static generateTextures(scene: Phaser.Scene): void {
     if (!scene.textures.exists(MapGenerator.WALL_TEXTURE_KEY)) {
       const g = scene.make.graphics({ x: 0, y: 0 }, false);
-      g.fillStyle(0x1a0033, 1);
+      g.fillStyle(VISUAL_HEX.panel, 1);
       g.fillRect(0, 0, 4, 4);
-      g.lineStyle(1, 0xff00ff, 1);
+      g.lineStyle(1, VISUAL_HEX.cyan, 0.35);
       g.strokeRect(0.5, 0.5, 3, 3);
       g.generateTexture(MapGenerator.WALL_TEXTURE_KEY, 4, 4);
       g.destroy();
@@ -166,12 +167,12 @@ export class MapGenerator {
 
     if (!scene.textures.exists(MapGenerator.PILLAR_TEXTURE_KEY)) {
       const g = scene.make.graphics({ x: 0, y: 0 }, false);
-      g.fillStyle(0x0a0a18, 1);
+      g.fillStyle(VISUAL_HEX.panel, 1);
       g.fillRect(0, 0, 32, 32);
-      g.lineStyle(2, 0x00ffff, 1);
+      g.lineStyle(2, VISUAL_HEX.cyan, 0.65);
       g.strokeRect(1, 1, 30, 30);
-      // Inner accent — small diamond so the pillar reads as "tech block"
-      g.lineStyle(1, 0xff00ff, 1);
+      // Inner accent — restrained tech mark, subordinate to enemies.
+      g.lineStyle(1, VISUAL_HEX.muted, 0.9);
       g.strokeRect(8, 8, 16, 16);
       g.generateTexture(MapGenerator.PILLAR_TEXTURE_KEY, 32, 32);
       g.destroy();

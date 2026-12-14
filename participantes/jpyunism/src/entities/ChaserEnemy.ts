@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+import { ENEMY } from "../core/Constants";
 import { Enemy } from "./Enemy";
 
 /**
@@ -6,7 +7,16 @@ import { Enemy } from "./Enemy";
  */
 export class ChaserEnemy extends Enemy {
   constructor(scene: Phaser.Scene, x: number, y: number) {
-    super(scene, x, y, "enemy-chaser", 15, 110, 10, 0xff0000);
+    super(
+      scene,
+      x,
+      y,
+      "enemy-chaser",
+      ENEMY.CHASER.hp,
+      ENEMY.CHASER.speed,
+      ENEMY.CHASER.damage,
+      ENEMY.CHASER.tint,
+    );
   }
 
   public update(

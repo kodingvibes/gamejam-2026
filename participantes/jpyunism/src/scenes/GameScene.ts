@@ -1,6 +1,9 @@
 import Phaser from "phaser";
 import { Player, MovementKeys } from "../entities/Player";
 import { Enemy } from "../entities/Enemy";
+import { ShooterEnemy } from "../entities/ShooterEnemy";
+import { ChaserEnemy } from "../entities/ChaserEnemy";
+import { TankEnemy } from "../entities/TankEnemy";
 import { Weapon } from "../weapons/Weapon";
 import { PlasmaGun } from "../weapons/PlasmaGun";
 import { PulseRifle } from "../weapons/PulseRifle";
@@ -15,11 +18,15 @@ import { HUD } from "../ui/HUD";
 import { AudioManager } from "../audio/AudioManager";
 import { SettingsPanel } from "../ui/SettingsPanel";
 import { EventBus, SPECTACLE_ENTRANCE, SPECTACLE_ACTION, SPECTACLE_HIT } from "../core/EventBus";
-import { GAME } from "../core/Constants";
+import { CAMERA, ENEMY, GAME, PAUSE } from "../core/Constants";
 import { VirtualJoystick } from "../systems/VirtualJoystick";
 import { FireButton } from "../systems/FireButton";
 import { MobileBootstrap } from "../systems/MobileBootstrap";
 import { RotateOverlay } from "../systems/RotateOverlay";
+import { VISUAL_HEX } from "../ui/VisualTokens";
+import type { TestSceneSnapshot } from "../testing/TestBridge";
+import { CombatVfx } from "../systems/CombatVfx";
+import { loadSettings } from "../systems/SettingsStore";
 
 /** Battle-track pool. Keys are mirrored in the preload() loader below. */
 const BATTLE_TRACK_KEYS = [
@@ -44,6 +51,7 @@ export class GameScene extends Phaser.Scene {
   private levelUpManager!: LevelUpManager;
   private hud!: HUD;
   private pauseOverlay: Phaser.GameObjects.Container | null = null;
+  private pauseActions: Phaser.GameObjects.GameObject[] = [];
   private isPaused: boolean = false;
   private runCoins: number = 0;
   /** Per-scene audio wrapper. Owns the active battle-music BaseSound. */
@@ -72,6 +80,8 @@ export class GameScene extends Phaser.Scene {
    * repositioned each frame so it follows the sprite without allocating.
    */
   private playerGlow: Phaser.GameObjects.Arc | null = null;
+  private combatVfx!: CombatVfx;
+  private cameraShakeUntilMs: number = 0;
 
   /** Track keyboard handlers for cleanup in shutdown(). */
   private keydownQHandler!: (event: KeyboardEvent) => void;
@@ -86,6 +96,10 @@ export class GameScene extends Phaser.Scene {
    * Rebuilt on every resize.
    */
   private arenaWidth: number = GAME.WIDTH;
+  /** Touch devices use only the virtual controls; desktop uses pointer fire. */
+  private readonly hasTouchInput: boolean =
+    typeof window !== "undefined" &&
+    ("ontouchstart" in window || navigator.maxTouchPoints > 0);
   private arenaHeight: number = GAME.HEIGHT;
 
   /** Colliders tied to the current obstacles group, recreated on rebuild. */
@@ -255,6 +269,12 @@ export class GameScene extends Phaser.Scene {
     // which enemy subtype emits the event.
     this.events.on("enemy-killed", this.onEnemyKilled, this);
 
+    // Bounded cosmetic feedback. VFX only read state; they never change combat.
+    this.combatVfx = new CombatVfx(this);
+    this.events.on("enemy-damaged", this.onEnemyDamaged, this);
+    this.player.on("player-damaged", this.onPlayerDamaged, this);
+    this.player.on("weapon-fired", this.onWeaponFired, this);
+
     // Persist this run's coins when the player dies, then hand off to the
     // game-over scene with a snapshot of the run summary.
     this.player.on("player-died", this.onPlayerDied, this);
@@ -298,8 +318,16 @@ export class GameScene extends Phaser.Scene {
     this.mobileBootstrap = new MobileBootstrap(this);
     this.rotateOverlay = new RotateOverlay(this);
 
-    // HUD (replaces the old debug text labels).
-    this.hud = new HUD(this);
+    // HUD (replaces the old debug text labels). Both touch actions route
+    // through the same handlers as the keyboard controls.
+    this.hud = new HUD(this, {
+      onWeaponSlot: (index) => {
+        if (index !== this.player.activeWeaponIndex) {
+          this.player.switchWeapon();
+        }
+      },
+      onPauseRequested: () => this.togglePause(),
+    });
     this.hud.coins = this.runCoins;
 
     // Spectacle: entrance — player and enemies are now in the arena
@@ -348,11 +376,141 @@ export class GameScene extends Phaser.Scene {
     this.drawBackgroundGrid();
   }
 
+  /** Development/E2E snapshot. Reads state only; never mutates the run. */
+  public getTestSnapshot(): Omit<TestSceneSnapshot, "scene"> {
+    return {
+      player: {
+        x: this.player.x,
+        y: this.player.y,
+        hp: this.player.hp,
+        shield: this.player.shield,
+        maxShield: this.player.maxShield,
+        aimAngle: this.player.aimAngle,
+        weaponIndex: this.player.activeWeaponIndex,
+        weaponIds: this.player.weapons.map((weapon) => weapon.constructor.name),
+        shotsFired: this.player.shotsFired,
+      },
+      wave: {
+        current: this.waveManager.waveNumber,
+        nextHordeInMs: this.waveManager.nextHordeInMs,
+        spawnIntervalMs: this.waveManager.currentSpawnIntervalMs,
+      },
+      powerUps: this.levelUpManager.getActivePowerUps(this.time.now),
+      activeCombatFx: this.combatVfx.activeCount,
+      combatFxSpawned: this.combatVfx.totalSpawned,
+      cameraShakeActive: this.time.now < this.cameraShakeUntilMs,
+      screenShake: loadSettings().screenShake,
+      paused: this.isPaused || this.levelUpManager.isChoosing,
+      enemyCount: (this.enemies.getChildren() as Enemy[]).filter(
+        (enemy) => enemy.isAlive,
+      ).length,
+      enemyProjectiles: (this.enemyProjectiles.getChildren() as Phaser.GameObjects.GameObject[]).filter(
+        (projectile) => projectile.active,
+      ).length,
+      chargingShooters: (this.enemies.getChildren() as Enemy[]).filter(
+        (enemy) => enemy instanceof ShooterEnemy && enemy.isCharging(),
+      ).length,
+      pendingSpawns: this.waveManager.pendingSpawnCount,
+      projectiles: (this.projectiles.getChildren() as Phaser.GameObjects.GameObject[]).filter(
+        (projectile) => projectile.active,
+      ).length,
+    };
+  }
+
+  /**
+   * Dev-only setup for deterministic combat-readability E2E coverage.
+   * Stops background spawning and clears the arena without loot/XP events.
+   */
+  public prepareCombatReadabilityForTest(): void {
+    this.waveManager.stop();
+    for (const enemy of this.enemies.getChildren() as Enemy[]) {
+      enemy.isAlive = false;
+      if (enemy.glow) {
+        enemy.glow.destroy();
+        enemy.glow = null;
+      }
+      enemy.destroy();
+    }
+    this.enemyProjectiles.clear(true, true);
+  }
+
+  /** Dev-only: places one Shooter at the edge of its preferred range. */
+  public spawnShooterForTest(): void {
+    this.spawnEnemyTypeForTest("shooter");
+  }
+
+  /** Dev-only: places one readable enemy specimen near the player. */
+  public spawnEnemyTypeForTest(kind: "chaser" | "shooter" | "tank"): void {
+    const enemy =
+      kind === "chaser"
+        ? new ChaserEnemy(this, this.player.x - 190, this.player.y - 90)
+        : kind === "tank"
+          ? new TankEnemy(this, this.player.x, this.player.y - 190)
+          : new ShooterEnemy(this, this.player.x + 160, this.player.y);
+    this.enemies.add(enemy);
+    enemy.applyDifficulty(this.waveManager.difficultyMultiplier);
+  }
+
+  /** Dev-only: applies one real hit so camera/settings integration is observable. */
+  public forcePlayerDamageForTest(): void {
+    this.player.takeDamage(1, this.time.now);
+  }
+
+  /** Dev-only: applies a real power-up without opening the selection modal. */
+  public grantPowerUpForTest(id: string): void {
+    this.levelUpManager.applyPowerUp(id);
+  }
+
+  /** Dev-only: reads a run-scoped scene data flag for lifecycle assertions. */
+  public getSceneDataFlagForTest(key: string): boolean {
+    return this.data.get(key) === true;
+  }
+
+  /** Dev-only: fires the active weapon once through the normal trigger path. */
+  public fireOnceForTest(): void {
+    this.player.tryFire(this.time.now);
+  }
+
+  /** Dev-only: shortens the next horde timer for deterministic warning tests. */
+  public scheduleHordeWarningForTest(): void {
+    this.waveManager.scheduleHordeForTest();
+  }
+
+  /** Dev-only: kills every live enemy through the normal damage path. */
+  public killAllEnemiesForTest(): void {
+    for (const enemy of this.enemies.getChildren() as Enemy[]) {
+      if (enemy.isAlive) {
+        enemy.takeDamage(999_999);
+      }
+    }
+  }
+
+  /** Routes through the normal death path so coins are committed exactly once. */
+  public forceGameOverForTest(): void {
+    if (this.player.isAlive) {
+      this.onPlayerDied();
+    }
+  }
+
+  /** Opens the real level-up choice once, for deterministic UI tests. */
+  public forceLevelUpForTest(): void {
+    if (this.scene.isActive() && !this.levelUpManager.isChoosing) {
+      this.levelUpManager.offerPowerUp();
+    }
+  }
+
   shutdown(): void {
+    this.fireButton?.reset();
+    this.moveJoystick?.reset();
+    this.aimJoystick?.reset();
     this.input.keyboard?.off("keydown-Q", this.keydownQHandler);
     this.input.keyboard?.off("keydown-ESC", this.keydownEscHandler);
     this.events.off("enemy-killed", this.onEnemyKilled, this);
+    this.events.off("enemy-damaged", this.onEnemyDamaged, this);
     this.player.off("player-died", this.onPlayerDied, this);
+    this.player.off("player-damaged", this.onPlayerDamaged, this);
+    this.player.off("weapon-fired", this.onWeaponFired, this);
+    this.combatVfx?.destroy();
     this.waveManager?.stop();
     this.audio?.destroy();
     this.settingsPanel?.destroy();
@@ -399,7 +557,7 @@ export class GameScene extends Phaser.Scene {
     this.bgGrid = grid;
     grid.setScrollFactor(0);
     grid.setDepth(-10);
-    grid.lineStyle(1, 0x00ffff, 0.03);
+    grid.lineStyle(1, VISUAL_HEX.grid, 0.16);
 
     const { width, height } = this.scale;
     const step = 40;
@@ -445,27 +603,62 @@ export class GameScene extends Phaser.Scene {
   }
 
   private generateEnemyTextures(): void {
-    // Chaser — 20x20 red circle with a small triangle tip pointing right
+    // Shapes are white silhouettes; Enemy applies each type's semantic tint.
+    // Chaser — coral triangle pointing in its travel direction.
     const chaser = this.make.graphics({ x: 0, y: 0 }, false);
-    chaser.fillStyle(0xff0000, 1);
-    chaser.fillCircle(10, 10, 8);
     chaser.fillStyle(0xffffff, 1);
-    chaser.fillTriangle(20, 10, 10, 4, 10, 16);
-    chaser.generateTexture("enemy-chaser", 20, 20);
+    chaser.fillTriangle(19, 10, 2, 2, 2, 18);
+    chaser.fillStyle(0xdddddd, 1);
+    chaser.fillTriangle(12, 10, 5, 5, 5, 15);
+    chaser.generateTexture(
+      "enemy-chaser",
+      ENEMY.CHASER.textureSize,
+      ENEMY.CHASER.textureSize,
+    );
     chaser.destroy();
 
-    // Shooter — 20x20 yellow circle
+    // Shooter — amber diamond with a short barrel marking its facing.
     const shooter = this.make.graphics({ x: 0, y: 0 }, false);
-    shooter.fillStyle(0xffff00, 1);
-    shooter.fillCircle(10, 10, 8);
-    shooter.generateTexture("enemy-shooter", 20, 20);
+    shooter.fillStyle(0xffffff, 1);
+    shooter.fillPoints(
+      [
+        new Phaser.Math.Vector2(10, 1),
+        new Phaser.Math.Vector2(19, 10),
+        new Phaser.Math.Vector2(10, 19),
+        new Phaser.Math.Vector2(1, 10),
+      ],
+      true,
+    );
+    shooter.fillStyle(0xdddddd, 1);
+    shooter.fillRect(13, 9, 5, 2);
+    shooter.generateTexture(
+      "enemy-shooter",
+      ENEMY.SHOOTER.textureSize,
+      ENEMY.SHOOTER.textureSize,
+    );
     shooter.destroy();
 
-    // Tank — 32x32 magenta circle
+    // Tank — magenta hexagon with a heavier front notch.
     const tank = this.make.graphics({ x: 0, y: 0 }, false);
-    tank.fillStyle(0xff00ff, 1);
-    tank.fillCircle(16, 16, 14);
-    tank.generateTexture("enemy-tank", 32, 32);
+    const cx = 16;
+    const cy = 16;
+    const radius = 14;
+    const points = Array.from({ length: 6 }, (_, i) => {
+      const angle = (Math.PI * 2 * i) / 6;
+      return new Phaser.Math.Vector2(
+        cx + Math.cos(angle) * radius,
+        cy + Math.sin(angle) * radius,
+      );
+    });
+    tank.fillStyle(0xffffff, 1);
+    tank.fillPoints(points, true);
+    tank.fillStyle(0xcccccc, 1);
+    tank.fillRect(22, 13, 6, 6);
+    tank.generateTexture(
+      "enemy-tank",
+      ENEMY.TANK.textureSize,
+      ENEMY.TANK.textureSize,
+    );
     tank.destroy();
   }
 
@@ -560,11 +753,36 @@ export class GameScene extends Phaser.Scene {
   }): void {
     const { x, y, enemy } = payload;
 
+    this.combatVfx.enemyDeath(enemy);
+    if (enemy instanceof TankEnemy) {
+      this.shakeScreen(CAMERA.TANK_DEATH_SHAKE_MS, CAMERA.TANK_DEATH_SHAKE_INTENSITY);
+    }
+
     this.waveManager.onEnemyKilled(x, y);
     this.levelUpManager.onEnemyKilled();
 
     this.dropLoot(x, y, enemy);
     this.maybeExplode(x, y);
+  }
+
+  private onEnemyDamaged(payload: { enemy: Enemy }): void {
+    this.combatVfx.enemyHit(payload.enemy);
+  }
+
+  private onPlayerDamaged(): void {
+    this.shakeScreen(CAMERA.PLAYER_HURT_SHAKE_MS, CAMERA.PLAYER_HURT_SHAKE_INTENSITY);
+  }
+
+  private onWeaponFired(angle: number): void {
+    this.combatVfx.muzzle(this.player, angle);
+  }
+
+  private shakeScreen(durationMs: number, intensity: number): void {
+    if (!loadSettings().screenShake) {
+      return;
+    }
+    this.cameraShakeUntilMs = this.time.now + durationMs;
+    this.cameras.main.shake(durationMs, intensity);
   }
 
   private dropLoot(x: number, y: number, enemy: Enemy): void {
@@ -606,10 +824,15 @@ export class GameScene extends Phaser.Scene {
     // fade it out when the player returns to the menu.
     this.audio?.detach();
 
+    const weaponIds: [string, string] = [
+      this.selectedWeaponIds[0] ?? "PlasmaGun",
+      this.selectedWeaponIds[1] ?? "PulseRifle",
+    ];
     this.scene.start("GameOverScene", {
       runCoins: this.runCoins,
       waveReached: this.waveManager.waveNumber,
       levelReached: this.levelUpManager.level,
+      weaponIds,
     });
   }
 
@@ -656,11 +879,18 @@ export class GameScene extends Phaser.Scene {
         this.pauseOverlay.destroy(true);
         this.pauseOverlay = null;
       }
+      for (const action of this.pauseActions) {
+        action.destroy();
+      }
+      this.pauseActions = [];
       if (this.settingsPanel) {
         this.settingsPanel.hide();
       }
     } else {
       this.isPaused = true;
+      this.fireButton?.reset();
+      this.moveJoystick?.reset();
+      this.aimJoystick?.reset();
       this.time.paused = true;
       this.anims.paused = true;
       this.physics.world.isPaused = true;
@@ -686,15 +916,42 @@ export class GameScene extends Phaser.Scene {
       overlay.add(backdrop);
 
       const pauseText = this.add
-        .text(width / 2, height / 2 - 130, "PAUSED\nPress ESC to resume", {
-          fontFamily: "monospace",
-          fontSize: "32px",
-          color: "#00ffff",
-          align: "center",
-        })
+        .text(
+          width / 2,
+          height / 2 + PAUSE.TEXT_Y_OFFSET,
+          "PAUSED\nESC or Resume to continue",
+          {
+            fontFamily: "monospace",
+            fontSize: PAUSE.TEXT_FONT_SIZE,
+            color: "#00ffff",
+            align: "center",
+          },
+        )
         .setOrigin(0.5)
         .setScrollFactor(0);
       overlay.add(pauseText);
+
+      // Touch equivalent of ESC, clear of the centered settings panel.
+      const resumeY = height - PAUSE.RESUME_BOTTOM_MARGIN;
+      const resumeBg = this.add
+        .rectangle(width / 2, resumeY, PAUSE.RESUME_W, PAUSE.RESUME_H, 0x10102a, 0.95)
+        .setStrokeStyle(2, 0x00ffff, 1)
+        .setScrollFactor(0)
+        .setDepth(PAUSE.DEPTH + 50)
+        .setInteractive({ useHandCursor: true });
+      const resumeText = this.add
+        .text(width / 2, resumeY, "Resume", {
+          fontFamily: "monospace",
+          fontSize: "18px",
+          color: "#00ffff",
+        })
+        .setOrigin(0.5)
+        .setScrollFactor(0)
+        .setDepth(PAUSE.DEPTH + 51);
+      resumeBg.on("pointerdown", () => {
+        this.togglePause();
+      });
+      this.pauseActions.push(resumeBg, resumeText);
 
       this.pauseOverlay = overlay;
 
@@ -708,6 +965,10 @@ export class GameScene extends Phaser.Scene {
   }
 
   update(time: number, delta: number): void {
+    if (this.isPaused) {
+      return;
+    }
+
     this.cursors = {
       up: this.keyW.isDown,
       down: this.keyS.isDown,
@@ -715,22 +976,18 @@ export class GameScene extends Phaser.Scene {
       right: this.keyD.isDown,
     };
 
-    // Merge virtual joystick input for mobile movement
-    if (this.moveJoystick && this.moveJoystick.isActive()) {
-      const dir = this.moveJoystick.getDirection();
-      this.cursors.left = dir.x < -0.2;
-      this.cursors.right = dir.x > 0.2;
-      this.cursors.up = dir.y < -0.2;
-      this.cursors.down = dir.y > 0.2;
-    }
+    const moveVec = this.moveJoystick?.getDirection();
+    const aimVec = this.aimJoystick?.getDirection() ?? null;
 
-    // Get aim vector from right joystick (mobile) or null (desktop mouse)
-    let aimVec: { x: number; y: number } | null = null;
-    if (this.aimJoystick && this.aimJoystick.isActive()) {
-      aimVec = this.aimJoystick.getDirection();
-    }
-
-    this.player.update(time, delta, this.cursors, this.input.activePointer, aimVec);
+    this.player.update(
+      time,
+      delta,
+      this.cursors,
+      this.input.activePointer,
+      aimVec,
+      moveVec,
+      this.hasTouchInput,
+    );
 
     // Keep the player glow anchored to the player (the tween handles alpha
     // and scale, we only need to follow position).
@@ -760,10 +1017,11 @@ export class GameScene extends Phaser.Scene {
       beamGfx.clear();
     }
 
-    // Fire: use fireButton on mobile, fall back to pointer click on desktop
-    if (this.fireButton && this.fireButton.consumePressed()) {
+    // Touch devices fire only through the dedicated button; desktop holds
+    // the gameplay pointer. Weapon cooldowns remain the rate limiter.
+    if (this.fireButton?.isHeld()) {
       this.player.tryFire(time);
-    } else if (this.input.activePointer.isDown) {
+    } else if (!this.hasTouchInput && this.input.activePointer.isDown) {
       this.player.tryFire(time);
     }
 
