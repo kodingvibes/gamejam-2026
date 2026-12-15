@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import { Weapon } from "./Weapon";
+import { col, texKey, theme } from "../core/Theme";
 
 /**
  * PulseRifle — fires 3 cyan projectiles in a tight ±5° spread. Fast, low
@@ -19,7 +20,7 @@ export class PulseRifle extends Weapon {
 
     const angles = [angle - this.spreadRad, angle, angle + this.spreadRad];
     for (const a of angles) {
-      const proj = projectiles.get(x, y, "projectile-pulse") as
+      const proj = projectiles.get(x, y, texKey("projectile-pulse")) as
         | Phaser.Physics.Arcade.Image
         | undefined;
 
@@ -29,7 +30,7 @@ export class PulseRifle extends Weapon {
 
       proj.setActive(true);
       proj.setVisible(true);
-      proj.setTexture("projectile-pulse");
+      proj.setTexture(texKey("projectile-pulse"));
       proj.setPosition(x, y);
       proj.setData("damage", this.damage);
       proj.setData("source", "weapon");
@@ -45,7 +46,7 @@ export class PulseRifle extends Weapon {
       body.setCollideWorldBounds(true);
 
       // Faint trail per pulse pellet — small alpha to avoid clutter across 3 shots.
-      const trail = scene.add.circle(x, y, 3, 0x00ffff, 0.35);
+      const trail = scene.add.circle(x, y, 3, col(theme().projPulse), 0.35);
       scene.tweens.add({
         targets: trail,
         alpha: 0,

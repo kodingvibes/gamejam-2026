@@ -22,11 +22,11 @@ Abrir http://localhost:5173 en el navegador. El splash inicial pide un toque o c
 | Clic izquierdo sostenido | Disparar |
 | Q | Cambiar de arma |
 | Escape | Pausa / reanudar |
-| R | Reiniciar (Game Over) |
+| R | Reintentar (Game Over) |
 | M | Menú principal (Game Over) |
 | S | Mejoras (Game Over) |
 
-En Game Over también se puede hacer clic en **Restart run**, **Main menu** y **Upgrades**.
+En Game Over también se puede hacer clic en **REINTENTAR [R]**, **MENÚ [M]** y **MEJORAS [S]**.
 
 ## Controles táctiles
 
@@ -45,7 +45,19 @@ El juego funciona en landscape. En vertical aparece un overlay para rotar el dis
 
 ## Ajustes
 
-El panel de pausa incluye volumen, mute y **Screen Shake**. El toggle responde a clic, toque o la tecla T. La preferencia se guarda en `localStorage` (`neon-drift:settings`). Si el sistema pide movimiento reducido, el shake arranca desactivado.
+El panel de pausa incluye volumen, mute, **Screen Shake** y el **selector de tema visual**. El toggle de shake responde a clic, toque o la tecla T. Las preferencias se guardan en `localStorage` (`neon-drift:settings`, `neon-drift:audio`, `neon-drift:theme`). Si el sistema pide movimiento reducido, el shake arranca desactivado.
+
+## Temas visuales
+
+El juego tiene tres direcciones artísticas inspiradas en los mockups de propuesta, conmutables en caliente desde **AJUSTES** (tanto en el menú como en la pausa) sin reiniciar la partida:
+
+| Tema | Identidad | Tipografías | Detalles |
+|------|-----------|-------------|----------|
+| **Synthwave** | Neón 80s, sol rayado, grilla de perspectiva, cian/magenta/amarillo | Orbitron + Rajdhani | Tarjetas con esquinas cortadas, barras DAÑO/CADENCIA/ALCANCE, botón degradado cian→violeta |
+| **Neon Noir** | Holo-HUD táctico, radar, panel de preview y arena hexagonal | Chakra Petch | Lista de arsenal con columnas DPS/CAD, marco cian, acentos coral/ámbar |
+| **Comic Juice** | Cómic pop-art, burst naranja, trama halftone, contornos negros | Bangers + Rubik | Tarjetas inclinadas con sticker ¡ELEGIDA!, botón amarillo estilo pegatina |
+
+Los sprites, fondos, HUD, pantallas de subir nivel y game over son procedurales (Graphics → texturas) y toman su paleta del tema activo; las fuentes se cargan desde Google Fonts en `index.html`. El tema activo persiste en `localStorage` bajo `neon-drift:theme` (JSON `{"theme":"synthwave"|"noir"|"comic"}`, con fallback a Synthwave).
 
 ## Cómo se juega
 

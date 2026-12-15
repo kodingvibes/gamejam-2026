@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import { ENEMY } from "../core/Constants";
+import { col, texKey, theme } from "../core/Theme";
 import { Enemy } from "./Enemy";
 import { ShooterAttack } from "./ShooterAttack";
 
@@ -20,11 +21,11 @@ export class ShooterEnemy extends Enemy {
       scene,
       x,
       y,
-      "enemy-shooter",
+      texKey("enemy-shooter"),
       ENEMY.SHOOTER.hp,
       ENEMY.SHOOTER.speed,
       ENEMY.SHOOTER.damage,
-      ENEMY.SHOOTER.tint,
+      col(theme().shooter),
     );
 
     this.chargeFx = scene.add.graphics();
@@ -79,7 +80,7 @@ export class ShooterEnemy extends Enemy {
       return;
     }
 
-    const color = ENEMY.SHOOTER.tint;
+    const color = col(theme().shooter);
     const radius = ENEMY.SHOOTER_CHARGE_RING_RADIUS;
     const angle = Math.atan2(dy, dx);
     this.chargeFx.setPosition(this.x, this.y);
@@ -113,7 +114,7 @@ export class ShooterEnemy extends Enemy {
       this.x,
       this.y,
       ENEMY.SHOOTER_PROJECTILE_RADIUS,
-      ENEMY.SHOOTER.tint,
+      col(theme().enemyProjectile),
     );
 
     const group = this.scene.data.get("enemyProjectiles") as Phaser.Physics.Arcade.Group | undefined;
