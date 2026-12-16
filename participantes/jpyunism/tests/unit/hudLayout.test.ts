@@ -42,6 +42,37 @@ function assertReadable(layout: HUDLayout, width: number, height: number) {
     expect(intersects(slot, layout.leftControls), "Weapon slot overlaps left joystick").toBe(false);
     expect(intersects(slot, layout.rightControls), "Weapon slot overlaps right joystick").toBe(false);
   }
+
+  // New tactical HUD trays stay disjoint from panels, weapon slots, and mobile touch controls.
+  const trays: Array<[string, Rect]> = [
+    ["mobilityTray", layout.mobilityTray],
+    ["buildTray", layout.buildTray],
+    ["statusRightTray", layout.statusRightTray],
+  ];
+  const obstacles: Array<[string, Rect]> = [
+    ["leftPanel", layout.leftPanel],
+    ["rightPanel", layout.rightPanel],
+    ["pause", layout.pause],
+    ["mute", layout.mute],
+    ["weaponPanel", layout.weaponPanel],
+    ["leftControls", layout.leftControls],
+    ["rightControls", layout.rightControls],
+  ];
+  for (const [trayName, trayRect] of trays) {
+    expect(trayRect.x, trayName + " x").toBeGreaterThanOrEqual(0);
+    expect(trayRect.x + trayRect.w, trayName + " right").toBeLessThanOrEqual(width);
+    expect(trayRect.y, trayName + " y").toBeGreaterThanOrEqual(0);
+    expect(trayRect.y + trayRect.h, trayName + " bottom").toBeLessThanOrEqual(height);
+    for (const [obsName, obsRect] of obstacles) {
+      expect(
+        intersects(trayRect, obsRect),
+        `${trayName} overlaps ${obsName} at ${width}x${height}`,
+      ).toBe(false);
+    }
+  }
+  expect(intersects(layout.mobilityTray, layout.buildTray), "mobilityTray overlaps buildTray").toBe(false);
+  expect(intersects(layout.mobilityTray, layout.statusRightTray), "mobilityTray overlaps statusRightTray").toBe(false);
+  expect(intersects(layout.buildTray, layout.statusRightTray), "buildTray overlaps statusRightTray").toBe(false);
 }
 
 describe("HUD layout geometry", () => {

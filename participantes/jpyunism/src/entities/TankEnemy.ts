@@ -1,5 +1,5 @@
 import Phaser from "phaser";
-import { ENEMY } from "../core/Constants";
+import { ENEMY, KNOCKBACK } from "../core/Constants";
 import { col, texKey, theme } from "../core/Theme";
 import { Enemy } from "./Enemy";
 
@@ -24,10 +24,11 @@ export class TankEnemy extends Enemy {
 
     const body = this.body as Phaser.Physics.Arcade.Body;
     body.setSize(32, 32);
+    this.knockbackResistance = KNOCKBACK.TANK_RESISTANCE;
   }
 
   public update(
-    _time: number,
+    time: number,
     _delta: number,
     playerX: number,
     playerY: number,
@@ -36,7 +37,7 @@ export class TankEnemy extends Enemy {
       return;
     }
 
-    this.scene.physics.moveTo(this, playerX, playerY, this.speed);
+    this.scene.physics.moveTo(this, playerX, playerY, this.getMoveSpeed(time));
 
     const dx = playerX - this.x;
     const dy = playerY - this.y;

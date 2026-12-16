@@ -21,7 +21,7 @@ export class ChaserEnemy extends Enemy {
   }
 
   public update(
-    _time: number,
+    time: number,
     _delta: number,
     playerX: number,
     playerY: number,
@@ -30,7 +30,7 @@ export class ChaserEnemy extends Enemy {
       return;
     }
 
-    this.scene.physics.moveTo(this, playerX, playerY, this.speed);
+    this.scene.physics.moveTo(this, playerX, playerY, this.getMoveSpeed(time));
 
     const body = this.body as Phaser.Physics.Arcade.Body;
     if (body.velocity.x !== 0 || body.velocity.y !== 0) {

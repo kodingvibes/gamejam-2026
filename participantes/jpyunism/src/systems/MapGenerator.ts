@@ -1,6 +1,7 @@
 import Phaser from "phaser";
 
 import { col, texKey, theme } from "../core/Theme";
+import type { Aabb } from "./LineOfSight";
 
 /**
  * Builds the neon arena: a solid border wall plus a scatter of pillar
@@ -55,7 +56,9 @@ export class MapGenerator {
     const t = MapGenerator.WALL_THICKNESS;
     const wallTop = scene.add.image(width / 2, t / 2, wallKey);
     wallTop.setDisplaySize(width, t);
+    wallTop.setData("obstacleKind", "wall");
     obstacles.add(wallTop);
+    (wallTop.body as Phaser.Physics.Arcade.StaticBody | null)?.updateFromGameObject();
 
     const wallBottom = scene.add.image(
       width / 2,
@@ -63,11 +66,15 @@ export class MapGenerator {
       wallKey,
     );
     wallBottom.setDisplaySize(width, t);
+    wallBottom.setData("obstacleKind", "wall");
     obstacles.add(wallBottom);
+    (wallBottom.body as Phaser.Physics.Arcade.StaticBody | null)?.updateFromGameObject();
 
     const wallLeft = scene.add.image(t / 2, height / 2, wallKey);
     wallLeft.setDisplaySize(t, height);
+    wallLeft.setData("obstacleKind", "wall");
     obstacles.add(wallLeft);
+    (wallLeft.body as Phaser.Physics.Arcade.StaticBody | null)?.updateFromGameObject();
 
     const wallRight = scene.add.image(
       width - t / 2,
@@ -75,7 +82,9 @@ export class MapGenerator {
       wallKey,
     );
     wallRight.setDisplaySize(t, height);
+    wallRight.setData("obstacleKind", "wall");
     obstacles.add(wallRight);
+    (wallRight.body as Phaser.Physics.Arcade.StaticBody | null)?.updateFromGameObject();
 
     // ---- Pillars ----
     const cx = width / 2;
@@ -135,7 +144,9 @@ export class MapGenerator {
 
       const pillar = scene.add.image(x, y, pillarKey);
       pillar.setDisplaySize(size, size);
+      pillar.setData("obstacleKind", "pillar");
       obstacles.add(pillar);
+      (pillar.body as Phaser.Physics.Arcade.StaticBody | null)?.updateFromGameObject();
 
       // Subtle ambient glow behind the pillar in the same cyan hue as its
       // border. Sized just larger than the pillar so it reads as bloom
@@ -158,6 +169,40 @@ export class MapGenerator {
     }
 
     return obstacles;
+  }
+
+  /** Extracts AABB rectangles for active obstacles in the static group. */
+  public static extractObstacleAabbs(
+    obstacles: Phaser.Physics.Arcade.StaticGroup,
+    kindFilter?: "pillar" | "wall",
+  ): Aabb[] {
+    const rects: Aabb[] = [];
+    for (const child of obstacles.getChildren()) {
+      if (!child.active) {
+        continue;
+      }
+      if (kindFilter && child.getData("obstacleKind") !== kindFilter) {
+        continue;
+      }
+      const img = child as Phaser.GameObjects.Image;
+      const body = img.body as Phaser.Physics.Arcade.StaticBody | null;
+      if (body) {
+        rects.push({
+          x: body.x,
+          y: body.y,
+          w: body.width,
+          h: body.height,
+        });
+      } else {
+        rects.push({
+          x: img.x - img.displayWidth / 2,
+          y: img.y - img.displayHeight / 2,
+          w: img.displayWidth,
+          h: img.displayHeight,
+        });
+      }
+    }
+    return rects;
   }
 
   /**

@@ -1,16 +1,24 @@
 import Phaser from "phaser";
 import { Player } from "../entities/Player";
 import { PowerUpSelect } from "../ui/PowerUpSelect";
-import { LEVEL_UP } from "../core/Constants";
+import { LEVEL_UP, OVERDRIVE } from "../core/Constants";
+import type { WeaponId } from "../weapons/Weapon";
 import {
   pruneExpiredPowerUps,
   refreshTimedPowerUp,
-  selectPowerUpOffers,
   type PowerUpActivity,
 } from "./PowerUpStacking";
+import {
+  RUN_BUILD_CARDS,
+  getBuildCardDef,
+  getOverdriveDef,
+  resolveBuildCardId,
+  sampleBuildOffers,
+  type BuildCardCategory,
+  type OverdriveId,
+} from "./RunBuildCatalog";
 
-// Augment Player with power-up-only fields. The base Player class doesn't
-// know about power-ups — the manager is the source of truth for these.
+// Augment Player with legacy compatibility fields if inspected dynamically.
 declare module "../entities/Player" {
   interface Player {
     bouncingShots?: boolean;
@@ -18,28 +26,37 @@ declare module "../entities/Player" {
   }
 }
 
-/**
- * One row in the power-up catalogue. Stat effects are recomputed from the
- * player's post-meta bases; non-stat effects use apply/remove flags.
- */
 export interface PowerUpOption {
   id: string;
   name: string;
   description: string;
   /** Duration in ms, or -1 for "rest of run" (permanent-run). */
   duration: number;
+  category?: BuildCardCategory;
+  weaponId?: WeaponId;
+  maxStacks?: number;
+  currentStacks?: number;
   apply: (player: Player, scene: Phaser.Scene) => void;
   remove?: (player: Player, scene: Phaser.Scene) => void;
 }
 
 export interface ActivePowerUpView extends PowerUpActivity {
   name: string;
+  category: BuildCardCategory;
+  maxStacks: number;
   remainingMs: number | null;
 }
 
+export interface ActiveOverdriveView {
+  id: OverdriveId;
+  name: string;
+  remainingMs: number;
+}
+
 /**
- * Drives the level-up loop: every N kills, pause the scene, let the player
- * pick one of three random power-ups, then resume.
+ * Drives the run progression loop: every N kills, pause the scene, offer up to
+ * three permanent RunBuildCatalog cards (or equipped Weapon Evolutions from level 3+),
+ * and track 15 s Overdrive capsules separately from permanent build upgrades.
  */
 export class LevelUpManager {
   public level: number = 1;
@@ -47,9 +64,8 @@ export class LevelUpManager {
   public killsRequired: number = LEVEL_UP.KILLS_REQUIRED_BASE;
   public isChoosing: boolean = false;
 
-  /** Single entry per effect; refreshes replace expiry instead of stacking. */
-  private activePowerUps: PowerUpActivity[] = [];
-  /** Cache of the catalog so we don't rebuild it on every offer. */
+  private readonly ownedStacks: Map<string, number> = new Map();
+  private activeOverdrives: PowerUpActivity[] = [];
   private powerUpPool: PowerUpOption[] | null = null;
 
   constructor(
@@ -59,10 +75,6 @@ export class LevelUpManager {
     this.scene.events.once(Phaser.Scenes.Events.SHUTDOWN, this.shutdown, this);
   }
 
-  /**
-   * Bumps the kill counter and triggers the level-up prompt when the
-   * threshold is reached.
-   */
   public onEnemyKilled(): void {
     this.killsThisLevel += 1;
     if (this.killsThisLevel >= this.killsRequired) {
@@ -70,24 +82,33 @@ export class LevelUpManager {
     }
   }
 
-  /**
-   * Pause the scene, present up to three useful options via PowerUpSelect,
-   * and apply the chosen one when the promise resolves.
-   */
   public offerPowerUp(): void {
     if (this.isChoosing) {
       return;
     }
 
-    const choices = selectPowerUpOffers(
-      this.getPowerUpPool(),
-      this.activePowerUps,
+    const offeredDefs = sampleBuildOffers(
+      this.level,
+      this.player.getEquippedWeaponIds(),
+      this.ownedStacks,
       LEVEL_UP.OFFER_COUNT,
     );
-    if (choices.length === 0) {
+    if (offeredDefs.length === 0) {
       this.completeLevel();
       return;
     }
+
+    const choices: PowerUpOption[] = offeredDefs.map((card) => ({
+      id: card.id,
+      name: card.name,
+      description: card.description,
+      duration: -1,
+      category: card.category,
+      weaponId: card.weaponId,
+      maxStacks: card.maxStacks,
+      currentStacks: this.ownedStacks.get(card.id) ?? 0,
+      apply: () => undefined,
+    }));
 
     this.isChoosing = true;
     this.scene.scene.pause();
@@ -102,208 +123,166 @@ export class LevelUpManager {
     });
   }
 
-  /** Read-only state for the HUD, including display names and expiry. */
-  public getActivePowerUps(time: number): ActivePowerUpView[] {
-    const pool = this.getPowerUpPool();
-    return this.activePowerUps.map((entry) => {
-      const definition = pool.find((option) => option.id === entry.id);
-      return {
-        ...entry,
-        name: definition?.name ?? entry.id,
-        remainingMs:
-          entry.expiresAt === null
-            ? null
-            : Math.max(0, entry.expiresAt - time),
-      };
-    });
+  public getOwnedStack(id: string): number {
+    return this.ownedStacks.get(resolveBuildCardId(id)) ?? 0;
   }
 
-  /** Backwards-compatible timed snapshot used by the E2E bridge. */
+  public getActivePowerUps(_time: number): ActivePowerUpView[] {
+    const out: ActivePowerUpView[] = [];
+    for (const [id, stacks] of this.ownedStacks.entries()) {
+      if (stacks <= 0) continue;
+      const def = getBuildCardDef(id);
+      out.push({
+        id,
+        name: def?.name ?? id,
+        category: def?.category ?? "universal",
+        maxStacks: def?.maxStacks ?? 1,
+        permanent: true,
+        expiresAt: null,
+        stacks,
+        remainingMs: null,
+      });
+    }
+    return out;
+  }
+
+  public getActiveOverdrives(time: number): ActiveOverdriveView[] {
+    const out: ActiveOverdriveView[] = [];
+    for (const entry of this.activeOverdrives) {
+      const remainingMs =
+        entry.expiresAt === null ? 0 : Math.max(0, entry.expiresAt - time);
+      if (remainingMs <= 0) continue;
+      const def = getOverdriveDef(entry.id);
+      out.push({
+        id: entry.id as OverdriveId,
+        name: def?.name ?? entry.id,
+        remainingMs,
+      });
+    }
+    return out;
+  }
+
+  /** Legacy helper aligned with TestBridge: returns active timed Overdrives. */
   public getActiveTimedPowerUps(
     time: number,
   ): Array<{ id: string; remainingMs: number | null }> {
-    return this.getActivePowerUps(time)
-      .filter((entry) => !entry.permanent)
-      .map((entry) => ({ id: entry.id, remainingMs: entry.remainingMs }));
+    return this.getActiveOverdrives(time).map((entry) => ({
+      id: entry.id,
+      remainingMs: entry.remainingMs,
+    }));
   }
 
-  /**
-   * Returns the full catalog. Built lazily and cached.
-   */
   public getPowerUpPool(): PowerUpOption[] {
     if (this.powerUpPool) {
       return this.powerUpPool;
     }
 
-    this.powerUpPool = [
-      {
-        id: "speed-boost",
-        name: "Sobrecarga",
-        description: `+${Math.round(LEVEL_UP.SPEED_BOOST_PCT * 100)}% velocidad de movimiento (${Math.round(LEVEL_UP.TIMED_DURATION_MS / 1000)}s)`,
-        duration: LEVEL_UP.TIMED_DURATION_MS,
-        apply: () => undefined,
-      },
-      {
-        id: "damage-boost",
-        name: "Amplificador de Daño",
-        description: `+${Math.round(LEVEL_UP.DAMAGE_BOOST_PCT * 100)}% daño a todas las armas (${Math.round(LEVEL_UP.TIMED_DURATION_MS / 1000)}s)`,
-        duration: LEVEL_UP.TIMED_DURATION_MS,
-        apply: () => undefined,
-      },
-      {
-        id: "cadence-boost",
-        name: "Cadencia Veloz",
-        description: `+${Math.round(LEVEL_UP.CADENCE_BOOST_PCT * 100)}% cadencia de disparo (${Math.round(LEVEL_UP.TIMED_DURATION_MS / 1000)}s)`,
-        duration: LEVEL_UP.TIMED_DURATION_MS,
-        apply: () => undefined,
-      },
-      {
-        id: "shield-boost",
-        name: "Escudo Surge",
-        description: `+${LEVEL_UP.SHIELD_SURGE_AMOUNT} escudo máximo (lleno) por ${Math.round(LEVEL_UP.TIMED_DURATION_MS / 1000)}s`,
-        duration: LEVEL_UP.TIMED_DURATION_MS,
-        apply: () => undefined,
-      },
-      {
-        id: "bouncing-shots",
-        name: "Rebote",
-        description: "Los proyectiles rebotan una vez al impactar",
-        duration: -1,
-        apply: (player) => {
-          player.bouncingShots = true;
-        },
-      },
-      {
-        id: "triple-shot",
-        name: "Triple Disparo",
-        description: `Dispara 3 proyectiles en abanico (${Math.round(LEVEL_UP.SHORT_DURATION_MS / 1000)}s)`,
-        duration: LEVEL_UP.SHORT_DURATION_MS,
-        apply: (_player, scene) => {
-          scene.data.set("triple-shot-active", true);
-        },
-        remove: (_player, scene) => {
-          scene.data.set("triple-shot-active", false);
-        },
-      },
-      {
-        id: "temp-shield",
-        name: "Escudo Temporal",
-        description: "Absorbe 1 impacto y se rompe",
-        duration: LEVEL_UP.TIMED_DURATION_MS,
-        apply: (player) => {
-          player.tempShieldActive = true;
-        },
-        remove: (player) => {
-          player.tempShieldActive = false;
-        },
-      },
-      {
-        id: "explosion-on-kill",
-        name: "Explosión en Cadena",
-        description: `Los enemigos explotan al morir (${LEVEL_UP.EXPLOSION_RADIUS}px, ${LEVEL_UP.EXPLOSION_DAMAGE} de daño)`,
-        duration: LEVEL_UP.TIMED_DURATION_MS,
-        apply: (_player, scene) => {
-          scene.data.set("explosion-on-kill-active", true);
-        },
-        remove: (_player, scene) => {
-          scene.data.set("explosion-on-kill-active", false);
-        },
-      },
-      {
-        id: "piercing-shots",
-        name: "Balas Perforantes",
-        description: `Las balas atraviesan enemigos (${Math.round(LEVEL_UP.SHORT_DURATION_MS / 1000)}s)`,
-        duration: LEVEL_UP.SHORT_DURATION_MS,
-        apply: (_player, scene) => {
-          scene.data.set("piercing-shots-active", true);
-        },
-        remove: (_player, scene) => {
-          scene.data.set("piercing-shots-active", false);
-        },
-      },
-    ];
+    this.powerUpPool = RUN_BUILD_CARDS.map((card) => ({
+      id: card.id,
+      name: card.name,
+      description: card.description,
+      duration: -1,
+      category: card.category,
+      weaponId: card.weaponId,
+      maxStacks: card.maxStacks,
+      currentStacks: this.ownedStacks.get(card.id) ?? 0,
+      apply: () => undefined,
+    }));
 
     return this.powerUpPool;
   }
 
-  /**
-   * Applies a new effect or refreshes an already-active timed one. Every
-   * stat modifier is then rebuilt from the player's immutable bases.
-   */
   public applyPowerUp(id: string): void {
-    const option = this.getPowerUpPool().find((entry) => entry.id === id);
-    if (!option) {
+    const canonical = resolveBuildCardId(id);
+    if (canonical.startsWith("overdrive-")) {
+      this.activateOverdrive(canonical as OverdriveId, this.scene.time.now);
       return;
     }
 
-    if (option.duration === -1) {
-      const alreadyOwned = this.activePowerUps.some(
-        (entry) => entry.id === id && entry.permanent,
-      );
-      if (alreadyOwned) {
-        return;
-      }
-      this.activePowerUps = [
-        ...this.activePowerUps,
-        { id, permanent: true, expiresAt: null, stacks: 1 },
-      ];
-      option.apply(this.player, this.scene);
-      this.recomputeModifiers();
+    const card = getBuildCardDef(canonical);
+    if (!card) {
       return;
     }
 
-    const wasActive = this.activePowerUps.some(
-      (entry) => entry.id === id && !entry.permanent,
-    );
-    this.activePowerUps = refreshTimedPowerUp(
-      this.activePowerUps,
-      id,
-      option.duration,
-      this.scene.time.now,
-    );
-
-    if (!wasActive) {
-      option.apply(this.player, this.scene);
+    const current = this.ownedStacks.get(canonical) ?? 0;
+    if (current >= card.maxStacks) {
+      return;
     }
+    this.ownedStacks.set(canonical, current + 1);
+
     this.recomputeModifiers();
-    if (!wasActive && id === "shield-boost") {
-      this.player.shield = this.player.maxShield;
+    if (canonical === "aegis-capacitor") {
+      this.player.shield = Math.min(
+        this.player.maxShield,
+        this.player.shield + LEVEL_UP.AEGIS_SHIELD_PER_STACK,
+      );
     }
   }
 
-  /** Per-frame check for expired timed buffs. Call from GameScene.update(). */
+  public activateOverdrive(id: OverdriveId, nowMs: number): void {
+    if (id === "overdrive-magnet") {
+      this.scene.events.emit("overdrive-pulse-magnet");
+      return;
+    }
+
+    this.activeOverdrives = refreshTimedPowerUp(
+      this.activeOverdrives,
+      id,
+      OVERDRIVE.DURATION_MS,
+      nowMs,
+    );
+
+    if (id === "overdrive-triple") {
+      this.scene.data.set("triple-shot-active", true);
+    } else if (id === "overdrive-aegis") {
+      this.player.aegisChargeActive = true;
+      this.player.shield = this.player.maxShield;
+    }
+    this.recomputeModifiers();
+  }
+
   public update(time: number): void {
-    const expired = this.activePowerUps.filter(
+    if (
+      this.player.aegisChargeActive === false &&
+      this.activeOverdrives.some((entry) => entry.id === "overdrive-aegis")
+    ) {
+      // One-hit Aegis protection was consumed by an enemy hit; remove its timer pill.
+      this.activeOverdrives = this.activeOverdrives.filter(
+        (entry) => entry.id !== "overdrive-aegis",
+      );
+    }
+
+    const expired = this.activeOverdrives.filter(
       (entry) => entry.expiresAt !== null && time >= entry.expiresAt,
     );
     if (expired.length === 0) {
       return;
     }
 
-    this.activePowerUps = pruneExpiredPowerUps(this.activePowerUps, time);
+    this.activeOverdrives = pruneExpiredPowerUps(this.activeOverdrives, time);
     for (const entry of expired) {
-      const option = this.getPowerUpPool().find((item) => item.id === entry.id);
-      option?.remove?.(this.player, this.scene);
+      if (entry.id === "overdrive-triple") {
+        this.scene.data.set("triple-shot-active", false);
+      } else if (entry.id === "overdrive-aegis") {
+        this.player.aegisChargeActive = false;
+      }
     }
     this.recomputeModifiers();
   }
 
-  /** Resets run-scoped effects when the scene shuts down or restarts. */
   public shutdown(): void {
-    for (const entry of this.activePowerUps) {
-      const option = this.getPowerUpPool().find((item) => item.id === entry.id);
-      option?.remove?.(this.player, this.scene);
-    }
-    this.activePowerUps = [];
+    this.ownedStacks.clear();
+    this.activeOverdrives = [];
+    this.scene.data.set("triple-shot-active", false);
+    this.player.aegisChargeActive = false;
     this.isChoosing = false;
   }
 
-  private recomputeModifiers(): void {
-    const pool = this.getPowerUpPool();
-    const activeDefinitions = this.activePowerUps
-      .map((entry) => pool.find((option) => option.id === entry.id))
-      .filter((option): option is PowerUpOption => option !== undefined);
-    this.player.recomputePowerUpModifiers(activeDefinitions);
+  public recomputeModifiers(): void {
+    this.player.recomputeBuildModifiers(
+      this.ownedStacks,
+      this.activeOverdrives.map((entry) => entry.id),
+    );
   }
 
   private completeLevel(): void {

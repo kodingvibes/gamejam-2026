@@ -1,12 +1,18 @@
 import Phaser from "phaser";
-import { ENEMY, WAVE } from "../core/Constants";
+import { ENEMY, MAP, WAVE } from "../core/Constants";
 import { ChaserEnemy } from "../entities/ChaserEnemy";
 import { ShooterEnemy } from "../entities/ShooterEnemy";
 import { TankEnemy } from "../entities/TankEnemy";
+import { ELITE_KINDS, type EliteKind } from "../entities/EliteModifier";
+import { isPointClearOfObstacles, type Aabb } from "./LineOfSight";
 import { SpawnTelegraph } from "./SpawnTelegraph";
 import {
+  getEliteCountForWave,
   getEnemyHealthMultiplier,
+  getEnemySpeedMultiplier,
+  getHordeProfileForWave,
   getSpawnIntervalForWave,
+  type HordeThemeId,
 } from "./WaveSchedule";
 
 const ENEMY_COLORS = {
@@ -17,17 +23,25 @@ const ENEMY_COLORS = {
 
 type SpawnKind = keyof typeof ENEMY_COLORS;
 
+interface SpawnOptions {
+  forcedEdge?: number;
+  eliteKind?: EliteKind;
+}
+
 /**
- * Coordinates enemy spawning: a continuous trickle plus periodic horde
- * waves. Wave 1 is the opening state; each horde advances the wave, tightens
- * the trickle cadence, and increases enemy health up to the design cap.
+ * Coordinates continuous wave pressure, thematic Hordes (Enjambre Coral,
+ * Fuego Cruzado, Escolta Acorazada), and guaranteed Elite appearances from
+ * Wave 3 onward while respecting group capacity and obstacle clearance.
  */
 export class WaveManager {
   public waveNumber: number = 1;
   public enemiesKilledThisWave: number = 0;
   public isHordeActive: boolean = false;
   public difficultyMultiplier: number = 1.0;
-  public currentSpawnIntervalMs: number = 0;
+  public currentSpawnIntervalMs: number = WAVE.SPAWN_INTERVAL_MAX_MS;
+  public activeHordeId: HordeThemeId = getHordeProfileForWave(1).id;
+  public activeHordeName: string = getHordeProfileForWave(1).displayName;
+  public upcomingHordeName: string = getHordeProfileForWave(2).displayName;
 
   public spawnTimer: Phaser.Time.TimerEvent | null = null;
   public hordeTimer: Phaser.Time.TimerEvent | null = null;
@@ -60,6 +74,10 @@ export class WaveManager {
       remaining > 0 &&
       remaining <= WAVE.HORDE_WARNING_MS
     );
+  }
+
+  public getHordeBannerLabel(): string {
+    return this.isHordeActive ? this.activeHordeName : this.upcomingHordeName;
   }
 
   public start(): void {
@@ -98,8 +116,11 @@ export class WaveManager {
     );
   }
 
-  /** Telegraphs one random enemy at a random edge of the visible camera. */
+  /** Telegraphs one random enemy if enemy pool capacity allows. */
   public spawnEnemy(): void {
+    if (this.remainingEnemyCapacity() <= 0) {
+      return;
+    }
     const kind: SpawnKind =
       Phaser.Math.Between(1, 100) <= WAVE.CHASER_WEIGHT
         ? "chaser"
@@ -122,16 +143,57 @@ export class WaveManager {
     this.difficultyMultiplier = getEnemyHealthMultiplier(this.currentWave);
     this.isHordeActive = true;
 
-    const mixedCount = Phaser.Math.Between(
-      WAVE.HORDE_MIXED_MIN,
-      WAVE.HORDE_MIXED_MAX,
+    const profile = getHordeProfileForWave(this.currentWave);
+    this.activeHordeId = profile.id;
+    this.activeHordeName = profile.displayName;
+    this.upcomingHordeName = getHordeProfileForWave(
+      this.currentWave + 1,
+    ).displayName;
+
+    const capacity = this.remainingEnemyCapacity();
+    const plannedTotal = Math.min(
+      capacity,
+      profile.totalUnits + profile.tankCount,
     );
-    for (let i = 0; i < mixedCount; i++) {
-      this.spawnEnemy();
+    const tanks = Math.min(profile.tankCount, plannedTotal);
+    const mixed = Math.max(0, plannedTotal - tanks);
+    const eliteQuota = Math.min(
+      plannedTotal,
+      getEliteCountForWave(this.currentWave),
+    );
+
+    let elitesAssigned = 0;
+    const nextEliteKind = (): EliteKind | undefined => {
+      if (elitesAssigned >= eliteQuota) {
+        return undefined;
+      }
+      const pick = ELITE_KINDS[(this.currentWave + elitesAssigned) % ELITE_KINDS.length]!;
+      elitesAssigned += 1;
+      return pick;
+    };
+
+    const flankAxisBase = Phaser.Math.Between(0, 1) * 2; // 0/1 (top/bottom) or 2/3 (left/right)
+    for (let i = 0; i < tanks; i++) {
+      const candidateElite = nextEliteKind();
+      const eliteKind: EliteKind | undefined =
+        candidateElite === "burst" ? "armored" : candidateElite;
+      this.telegraphSpawn("tank", {
+        forcedEdge: profile.flankingEdges ? flankAxisBase + (i % 2) : undefined,
+        eliteKind,
+      });
     }
 
-    for (let i = 0; i < WAVE.HORDE_TANK_COUNT; i++) {
-      this.telegraphSpawn("tank");
+    for (let i = 0; i < mixed; i++) {
+      const eliteKind = nextEliteKind();
+      const rollShooter = Math.random() < profile.shooterRatio;
+      const kind: SpawnKind =
+        eliteKind === "burst" || rollShooter ? "shooter" : "chaser";
+      this.telegraphSpawn(kind, {
+        forcedEdge: profile.flankingEdges
+          ? flankAxisBase + ((i + tanks) % 2)
+          : undefined,
+        eliteKind,
+      });
     }
 
     this.scheduleNextSpawn();
@@ -160,10 +222,20 @@ export class WaveManager {
     return this.hordeTimer?.getRemaining() ?? 0;
   }
 
-  private telegraphSpawn(kind: SpawnKind): void {
-    const pos = this.pickSpawnPosition();
+  private remainingEnemyCapacity(): number {
+    const max = this.enemies.maxSize > 0 ? this.enemies.maxSize : 80;
+    const active = this.enemies.countActive(true);
+    return Math.max(0, max - active - this.pendingSpawnCount);
+  }
+
+  private telegraphSpawn(kind: SpawnKind, options: SpawnOptions = {}): void {
+    const pos = this.pickSpawnPosition(options.forcedEdge);
+    const waveAtSchedule = this.currentWave;
 
     this.spawnTelegraph.show(pos.x, pos.y, ENEMY_COLORS[kind], () => {
+      if (this.enemies.isFull()) {
+        return;
+      }
       const enemy =
         kind === "chaser"
           ? new ChaserEnemy(this.scene, pos.x, pos.y)
@@ -171,7 +243,13 @@ export class WaveManager {
             ? new ShooterEnemy(this.scene, pos.x, pos.y)
             : new TankEnemy(this.scene, pos.x, pos.y);
       this.enemies.add(enemy);
-      enemy.applyDifficulty(getEnemyHealthMultiplier(this.currentWave));
+      enemy.applyDifficulty(
+        getEnemyHealthMultiplier(waveAtSchedule),
+        getEnemySpeedMultiplier(waveAtSchedule),
+      );
+      if (options.eliteKind) {
+        enemy.promoteToElite(options.eliteKind);
+      }
     });
   }
 
@@ -179,40 +257,105 @@ export class WaveManager {
     // Reserved for future per-frame logic.
   }
 
-  private pickSpawnPosition(): { x: number; y: number } {
+  private pickSpawnPosition(forcedEdge?: number): { x: number; y: number } {
     const cam = this.scene.cameras.main;
     const camW = cam.width;
     const camH = cam.height;
     const camX = cam.scrollX;
     const camY = cam.scrollY;
-    const edge = Phaser.Math.Between(0, 3);
-    let spawnX = 0;
-    let spawnY = 0;
-
-    switch (edge) {
-      case 0:
-        spawnX = Phaser.Math.Between(camX, camX + camW);
-        spawnY = camY - this.spawnMargin;
-        break;
-      case 1:
-        spawnX = Phaser.Math.Between(camX, camX + camW);
-        spawnY = camY + camH + this.spawnMargin;
-        break;
-      case 2:
-        spawnX = camX - this.spawnMargin;
-        spawnY = Phaser.Math.Between(camY, camY + camH);
-        break;
-      case 3:
-      default:
-        spawnX = camX + camW + this.spawnMargin;
-        spawnY = Phaser.Math.Between(camY, camY + camH);
-        break;
-    }
-
     const arenaWidth = this.scene.physics.world.bounds.width;
     const arenaHeight = this.scene.physics.world.bounds.height;
-    spawnX = Phaser.Math.Clamp(spawnX, 0, arenaWidth);
-    spawnY = Phaser.Math.Clamp(spawnY, 0, arenaHeight);
-    return { x: spawnX, y: spawnY };
+    const pillarAabbs =
+      (this.scene.data.get("pillarAabbs") as Aabb[] | undefined) ?? [];
+    const safeInset = MAP.WALL_THICKNESS + WAVE.SPAWN_CLEARANCE_PX;
+
+    let fallbackX = safeInset;
+    let fallbackY = safeInset;
+
+    for (let attempt = 0; attempt < WAVE.SPAWN_MAX_ATTEMPTS; attempt++) {
+      const edge =
+        attempt === 0 && forcedEdge !== undefined
+          ? forcedEdge
+          : Phaser.Math.Between(0, 3);
+      let spawnX = 0;
+      let spawnY = 0;
+
+      switch (edge) {
+        case 0:
+          spawnX = Phaser.Math.Between(camX, camX + camW);
+          spawnY = camY - this.spawnMargin;
+          break;
+        case 1:
+          spawnX = Phaser.Math.Between(camX, camX + camW);
+          spawnY = camY + camH + this.spawnMargin;
+          break;
+        case 2:
+          spawnX = camX - this.spawnMargin;
+          spawnY = Phaser.Math.Between(camY, camY + camH);
+          break;
+        case 3:
+        default:
+          spawnX = camX + camW + this.spawnMargin;
+          spawnY = Phaser.Math.Between(camY, camY + camH);
+          break;
+      }
+
+      spawnX = Phaser.Math.Clamp(spawnX, safeInset, arenaWidth - safeInset);
+      spawnY = Phaser.Math.Clamp(spawnY, safeInset, arenaHeight - safeInset);
+      fallbackX = spawnX;
+      fallbackY = spawnY;
+
+      if (
+        isPointClearOfObstacles(
+          spawnX,
+          spawnY,
+          WAVE.SPAWN_CLEARANCE_PX,
+          arenaWidth,
+          arenaHeight,
+          MAP.WALL_THICKNESS,
+          pillarAabbs,
+        )
+      ) {
+        return { x: spawnX, y: spawnY };
+      }
+    }
+
+    const step = 32;
+    for (let x = safeInset; x <= arenaWidth - safeInset; x += step) {
+      for (const y of [safeInset, arenaHeight - safeInset]) {
+        if (
+          isPointClearOfObstacles(
+            x,
+            y,
+            WAVE.SPAWN_CLEARANCE_PX,
+            arenaWidth,
+            arenaHeight,
+            MAP.WALL_THICKNESS,
+            pillarAabbs,
+          )
+        ) {
+          return { x, y };
+        }
+      }
+    }
+    for (let y = safeInset; y <= arenaHeight - safeInset; y += step) {
+      for (const x of [safeInset, arenaWidth - safeInset]) {
+        if (
+          isPointClearOfObstacles(
+            x,
+            y,
+            WAVE.SPAWN_CLEARANCE_PX,
+            arenaWidth,
+            arenaHeight,
+            MAP.WALL_THICKNESS,
+            pillarAabbs,
+          )
+        ) {
+          return { x, y };
+        }
+      }
+    }
+
+    return { x: fallbackX, y: fallbackY };
   }
 }

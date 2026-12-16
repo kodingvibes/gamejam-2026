@@ -1,62 +1,93 @@
-import Phaser from "phaser";
-import { Weapon } from "./Weapon";
+import type Phaser from "phaser";
+import { EVOLUTION, WEAPON } from "../core/Constants";
 import { col, texKey, theme } from "../core/Theme";
+import { Weapon, computeEffectiveShotStats, spawnWeaponProjectile, type WeaponFireModifiers } from "./Weapon";
 
 /**
- * PulseRifle — fires 3 cyan projectiles in a tight ±5° spread. Fast, low
- * damage per pellet, low cooldown.
+ * PulseRifle — close-range 3-pellet burst in a ±11° cone. Fast cadence,
+ * point-blank shredder, and close-range status detonator.
  */
 export class PulseRifle extends Weapon {
-  private readonly projectileSpeed: number = 600;
-  private readonly spreadRad: number = 0.087; // 5 degrees
+  private readonly projectileSpeed: number = WEAPON.PULSE.speed;
 
   constructor() {
-    super("Pulse", 8, 100, 350);
+    super(
+      "PulseRifle",
+      "Pulse",
+      WEAPON.PULSE.damage,
+      WEAPON.PULSE.cooldownMs,
+      WEAPON.PULSE.range,
+      WEAPON.PULSE.knockback,
+    );
   }
 
-  public fire(scene: Phaser.Scene, x: number, y: number, angle: number): void {
-    const projectiles = scene.data.get("projectileGroup") as Phaser.Physics.Arcade.Group | undefined;
+  public fire(
+    scene: Phaser.Scene,
+    x: number,
+    y: number,
+    angle: number,
+    modifiers?: WeaponFireModifiers,
+  ): void {
+    const projectiles = scene.data.get("projectileGroup") as
+      | Phaser.Physics.Arcade.Group
+      | undefined;
     if (!projectiles) return;
 
-    const angles = [angle - this.spreadRad, angle, angle + this.spreadRad];
+    const evolutions = modifiers?.evolutions;
+    const saturation = evolutions?.has("evo-pulse-saturation") ?? false;
+    const choke = evolutions?.has("evo-pulse-choke") ?? false;
+
+    const pellets = saturation
+      ? EVOLUTION.PULSE_SATURATION_PELLETS
+      : WEAPON.PULSE.pellets;
+    const spreadDeg = choke
+      ? EVOLUTION.PULSE_CHOKE_SPREAD_DEG
+      : WEAPON.PULSE.spreadDeg;
+    const spreadRad = (spreadDeg * Math.PI) / 180;
+    const speed = choke
+      ? Math.round(this.projectileSpeed * EVOLUTION.PULSE_CHOKE_SPEED_MULT)
+      : this.projectileSpeed;
+    const range = choke
+      ? Math.round(this.range * EVOLUTION.PULSE_CHOKE_RANGE_MULT)
+      : this.range;
+
+    const angles =
+      pellets <= 1
+        ? [angle]
+        : Array.from(
+            { length: pellets },
+            (_, i) => angle + (-1 + (2 * i) / (pellets - 1)) * spreadRad,
+          );
+    const { damage, knockback: baseKnockback } = computeEffectiveShotStats(
+      this,
+      modifiers,
+    );
+    const knockback = saturation
+      ? baseKnockback * EVOLUTION.PULSE_SATURATION_KNOCKBACK_MULT
+      : baseKnockback;
+    const trailColor = col(theme().projPulse);
+    const textureKey = texKey("projectile-pulse");
+
     for (const a of angles) {
-      const proj = projectiles.get(x, y, texKey("projectile-pulse")) as
-        | Phaser.Physics.Arcade.Image
-        | undefined;
-
-      if (!proj) {
-        continue;
-      }
-
-      proj.setActive(true);
-      proj.setVisible(true);
-      proj.setTexture(texKey("projectile-pulse"));
-      proj.setPosition(x, y);
-      proj.setData("damage", this.damage);
-      proj.setData("source", "weapon");
-      proj.setData("originX", x);
-      proj.setData("originY", y);
-      proj.setData("range", this.range);
-
-      const body = proj.body as Phaser.Physics.Arcade.Body;
-      body.setVelocity(
-        Math.cos(a) * this.projectileSpeed,
-        Math.sin(a) * this.projectileSpeed,
-      );
-      body.setCollideWorldBounds(true);
-
-      // Faint trail per pulse pellet — small alpha to avoid clutter across 3 shots.
-      const trail = scene.add.circle(x, y, 3, col(theme().projPulse), 0.35);
-      scene.tweens.add({
-        targets: trail,
-        alpha: 0,
-        scale: 1.8,
-        duration: 140,
-        onComplete: () => {
-          if (trail.active) {
-            trail.destroy();
-          }
-        },
+      spawnWeaponProjectile({
+        scene,
+        projectiles,
+        weaponId: this.id,
+        textureKey,
+        x,
+        y,
+        angle: a,
+        speed,
+        damage,
+        knockback,
+        range,
+        radius: 3,
+        kind: "pulse",
+        trailColor,
+        trailRadius: 3,
+        trailAlpha: 0.35,
+        trailScale: 1.8,
+        trailDurationMs: 140,
       });
     }
   }

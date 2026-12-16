@@ -210,8 +210,13 @@ export class PowerUpSelect {
         };
         rects.push(rect);
 
-        const accent =
-          t.id === "noir"
+        const isEvolution = choice.category === "evolution";
+        const isEpic = isEvolution || i === 1;
+        const accent = isEvolution
+          ? t.id === "noir"
+            ? "#ffb454"
+            : "#ffe600"
+          : t.id === "noir"
             ? i === 1
               ? "#ff5a6e"
               : "#5ff5ff"
@@ -222,8 +227,30 @@ export class PowerUpSelect {
               : i === 1
                 ? "#ff2bd6"
                 : "#00f0ff";
-        const rarity = i === 1 ? "ÉPICA" : "RARA";
-        const isEpic = i === 1;
+        const nextRank = (choice.currentStacks ?? 0) + 1;
+        const maxStacks = choice.maxStacks ?? 1;
+        const weaponTag =
+          choice.weaponId === "PlasmaGun"
+            ? "PLASMA"
+            : choice.weaponId === "PulseRifle"
+              ? "PULSE"
+              : choice.weaponId === "GrenadeLauncher"
+                ? "GRANADA"
+                : choice.weaponId === "ElectricBeam"
+                  ? "ELÉCTRICO"
+                  : choice.weaponId === "Flamethrower"
+                    ? "LLAMAS"
+                    : "";
+        const rarity = isEvolution
+          ? `EVOLUCIÓN · ${weaponTag}`
+          : maxStacks > 1
+            ? `MEJORA · NV. ${nextRank}/${maxStacks}`
+            : "MEJORA ÚNICA";
+        const deltaLabel = isEvolution
+          ? "EVOLUCIÓN PERMANENTE"
+          : maxStacks > 1
+            ? `PERMANENTE · RANGO ${nextRank}/${maxStacks}`
+            : "PERMANENTE · ESTA INCURSIÓN";
 
         const bx = rect.x;
         const by = rect.y;
@@ -231,8 +258,6 @@ export class PowerUpSelect {
         const bg = scene.add.graphics();
         bg.setScrollFactor(0);
         container.add(bg);
-
-        const rot = t.id === "comic" ? (i === 1 ? 1.2 : i === 2 ? -0.6 : 0) : 0;
 
         if (t.id === "synthwave") {
           const pad = 20 * s;
@@ -265,10 +290,7 @@ export class PowerUpSelect {
               wordWrap: { width: cardW - pad * 2 },
             })
             .setOrigin(0, 0);
-          const delta =
-            choice.duration < 0
-              ? "PERMANENTE · ESTA CORRIDA"
-              : `DURACIÓN ${Math.round(choice.duration / 1000)}s`;
+          const delta = deltaLabel;
           const dl = scene.add
             .text(bx + pad, by + 234 * sy, delta, {
               fontFamily: font("ui"),
@@ -326,7 +348,9 @@ export class PowerUpSelect {
           slots.push({ bg, redraw });
         } else if (t.id === "comic") {
           const pad = 18 * s;
-          const cardC = scene.add.container(bx + cardW / 2, by + cardH / 2).setAngle(rot);
+          // Keep comic cards upright: Phaser 4's WebGL renderer clips multi-line
+          // word-wrapped Text inside rotated containers, truncating descriptions.
+          const cardC = scene.add.container(bx + cardW / 2, by + cardH / 2);
           container.add(cardC);
           // bg drawn in card-local coordinates by redraw below.
           bg.destroy();
@@ -350,17 +374,18 @@ export class PowerUpSelect {
           numT.setPosition(-cardW / 2 + 10 * s, -cardH / 2 + 6 * sy);
           cardC.add([numG, numT]);
 
-          const pillW = 53 * s;
+          const pillW = Math.min(cardW - pad * 2, isEvolution ? 132 * s : 112 * s);
           const pillH = 21 * sy;
           const rarT = scene.add
             .text(-cardW / 2 + pad + pillW / 2, -cardH / 2 + 25 * sy + pillH / 2, rarity, {
               fontFamily: font("ui"),
               fontSize: `${9 * s}px`,
               fontStyle: "800",
-              color: isEpic ? "#fff8e7" : "#0b0518",
+              color: isEvolution ? "#0b0518" : isEpic ? "#fff8e7" : "#0b0518",
               letterSpacing: 1.08 * s,
             })
             .setOrigin(0.5);
+          fitWidth(rarT, 9 * s, pillW - 8 * s);
           cardC.add(rarT);
 
           const h3 = scene.add
@@ -388,10 +413,7 @@ export class PowerUpSelect {
             .setOrigin(0, 0);
           cardC.add(p);
 
-          const delta =
-            choice.duration < 0
-              ? "PERMANENTE · ESTA CORRIDA"
-              : `DURACIÓN ${Math.round(choice.duration / 1000)}s`;
+          const delta = deltaLabel;
           const dlT = scene.add
             .text(0, -cardH / 2 + 247 * sy + 17 * sy, delta, {
               fontFamily: font("ui"),
@@ -486,10 +508,7 @@ export class PowerUpSelect {
               wordWrap: { width: cardW - pad * 2 - 4 * s },
             })
             .setOrigin(0, 0);
-          const delta =
-            choice.duration < 0
-              ? "PERMANENTE · ESTA CORRIDA"
-              : `DURACIÓN ${Math.round(choice.duration / 1000)}s`;
+          const delta = deltaLabel;
           const dl = scene.add
             .text(bx + pad + 2 * s, by + 291 * sy, delta, {
               fontFamily: MONO,
@@ -661,7 +680,14 @@ export class PowerUpSelect {
       g.strokePoints(v, true);
     };
 
-    if (id === "speed-boost" || id === "cadence-boost") {
+    if (
+      id === "speed-boost" ||
+      id === "cadence-boost" ||
+      id === "neon-thrusters" ||
+      id === "cadence-servos" ||
+      id === "evo-electric-fork" ||
+      id === "evo-electric-surge"
+    ) {
       polygon(
         [
           [0.25, -0.95], [-0.5, 0.08], [0.02, 0.08],
@@ -671,7 +697,12 @@ export class PowerUpSelect {
         stroke,
         lw,
       );
-    } else if (id === "damage-boost") {
+    } else if (
+      id === "damage-boost" ||
+      id === "kinetic-amp" ||
+      id === "evo-plasma-photonic" ||
+      id === "evo-plasma-nova"
+    ) {
       g.lineStyle(lw, stroke, 1);
       g.strokeCircle(cx, cy, R * 0.62);
       g.strokeCircle(cx, cy, R * 0.22);
@@ -681,7 +712,12 @@ export class PowerUpSelect {
       g.lineBetween(cx, cy + R * 0.3, cx, cy + R * 1.0);
       g.fillStyle(comic ? ink : color, 1);
       g.fillCircle(cx, cy, R * 0.12);
-    } else if (id === "shield-boost" || id === "temp-shield") {
+    } else if (
+      id === "shield-boost" ||
+      id === "temp-shield" ||
+      id === "aegis-capacitor" ||
+      id === "swap-turbine"
+    ) {
       polygon(
         [
           [0, -0.9], [0.68, -0.55], [0.62, 0.18],
@@ -694,7 +730,11 @@ export class PowerUpSelect {
       g.lineStyle(Math.max(2, lw * 0.8), comic ? ink : 0xffffff, 1);
       g.lineBetween(cx - R * 0.3, cy, cx + R * 0.3, cy);
       g.lineBetween(cx, cy - R * 0.3, cx, cy + R * 0.3);
-    } else if (id === "bouncing-shots") {
+    } else if (
+      id === "bouncing-shots" ||
+      id === "vector-bounce" ||
+      id === "phase-wake"
+    ) {
       g.lineStyle(lw, stroke, 1);
       g.beginPath();
       g.moveTo(cx - R * 0.85, cy + R * 0.55);
@@ -705,7 +745,12 @@ export class PowerUpSelect {
       g.fillStyle(color, 1);
       g.fillCircle(cx - R * 0.85, cy + R * 0.55, R * 0.18);
       g.fillCircle(cx + R * 0.9, cy - R * 0.45, R * 0.18);
-    } else if (id === "triple-shot") {
+    } else if (
+      id === "triple-shot" ||
+      id === "split-prism" ||
+      id === "evo-pulse-saturation" ||
+      id === "evo-pulse-choke"
+    ) {
       g.lineStyle(lw, stroke, 1);
       g.lineBetween(cx - R * 0.8, cy, cx + R * 0.2, cy - R * 0.65);
       g.lineBetween(cx - R * 0.8, cy, cx + R * 0.45, cy);
@@ -714,7 +759,15 @@ export class PowerUpSelect {
       g.fillCircle(cx + R * 0.3, cy - R * 0.68, R * 0.16);
       g.fillCircle(cx + R * 0.55, cy, R * 0.16);
       g.fillCircle(cx + R * 0.3, cy + R * 0.68, R * 0.16);
-    } else if (id === "explosion-on-kill") {
+    } else if (
+      id === "explosion-on-kill" ||
+      id === "chain-detonation" ||
+      id === "elemental-catalyst" ||
+      id === "evo-grenade-cluster" ||
+      id === "evo-grenade-gravity" ||
+      id === "evo-flame-napalm" ||
+      id === "evo-flame-jet"
+    ) {
       g.lineStyle(lw, stroke, 1);
       g.strokeCircle(cx, cy, R * 0.25);
       g.lineStyle(Math.max(1.5, lw * 0.8), stroke, 0.85);
@@ -723,6 +776,13 @@ export class PowerUpSelect {
       g.strokeCircle(cx, cy, R * 0.88);
       g.fillStyle(color, 1);
       g.fillCircle(cx, cy, R * 0.14);
+    } else if (id === "magnet-field") {
+      g.lineStyle(lw, stroke, 1);
+      g.beginPath();
+      g.arc(cx, cy, R * 0.62, Math.PI, 0, false);
+      g.strokePath();
+      g.lineBetween(cx - R * 0.62, cy, cx - R * 0.62, cy + R * 0.55);
+      g.lineBetween(cx + R * 0.62, cy, cx + R * 0.62, cy + R * 0.55);
     } else {
       g.lineStyle(lw, stroke, 1);
       g.lineBetween(cx - R * 0.95, cy, cx + R * 0.7, cy);

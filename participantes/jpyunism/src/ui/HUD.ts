@@ -2,8 +2,10 @@ import Phaser from "phaser";
 import { Player } from "../entities/Player";
 import { WaveManager } from "../systems/WaveManager";
 import { LevelUpManager } from "../systems/LevelUpManager";
-import { getHUDLayout, type HUDLayout } from "./HUDLayout";
-import { theme, type ThemeId } from "../core/Theme";
+import { type ComboState } from "../systems/ComboTracker";
+import { OVERDRIVE } from "../core/Constants";
+import { getHUDLayout, type HUDLayout, type Rect } from "./HUDLayout";
+import { col, font, theme, type ThemeId } from "../core/Theme";
 
 const MONO = '"Share Tech Mono", monospace';
 
@@ -65,6 +67,26 @@ export class HUD {
   private hostilesText: Phaser.GameObjects.Text | null = null;
   private slots: SlotVisual[] = [];
 
+  // Tactical trays: Mobility (Drift + Hot-Swap), Build summary, and Racha + Overdrive.
+  private mobilityBg: Phaser.GameObjects.Graphics | null = null;
+  private driftStatusText: Phaser.GameObjects.Text | null = null;
+  private hotSwapStatusText: Phaser.GameObjects.Text | null = null;
+  private driftBarFill: Phaser.GameObjects.Graphics | null = null;
+  private hotSwapBarFill: Phaser.GameObjects.Graphics | null = null;
+  private driftBarRect: Rect | null = null;
+  private hotSwapBarRect: Rect | null = null;
+
+  private buildBg: Phaser.GameObjects.Graphics | null = null;
+  private buildTitleText: Phaser.GameObjects.Text | null = null;
+  private buildChipsText: Phaser.GameObjects.Text | null = null;
+
+  private statusBg: Phaser.GameObjects.Graphics | null = null;
+  private comboText: Phaser.GameObjects.Text | null = null;
+  private overdriveText: Phaser.GameObjects.Text | null = null;
+  private comboBarFill: Phaser.GameObjects.Graphics | null = null;
+  private comboBarRect: Rect | null = null;
+  private trayBounds: { mobility: Rect; build: Rect; status: Rect } | null = null;
+
   private lastHp = -1;
   private lastShield = -1;
   private lastCoins = -1;
@@ -75,6 +97,9 @@ export class HUD {
   private lastHostiles = -1;
   private lastActiveIdx = -1;
   private lastCd: [number, number] = [-1, -1];
+  private lastBuildSignature = "";
+  private lastMobilitySignature = "";
+  private lastStatusSignature = "";
 
   constructor(scene: Phaser.Scene, options: HUDOptions = {}) {
     this.scene = scene;
@@ -94,6 +119,16 @@ export class HUD {
     this.hpText = this.shieldText = this.coinsText = this.waveText = null;
     this.levelText = this.xpText = this.hordeText = this.hostilesText = null;
     this.slots = [];
+    this.mobilityBg = this.driftBarFill = this.hotSwapBarFill = null;
+    this.buildBg = this.statusBg = this.comboBarFill = null;
+    this.driftStatusText = this.hotSwapStatusText = null;
+    this.buildTitleText = this.buildChipsText = null;
+    this.comboText = this.overdriveText = null;
+    this.driftBarRect = this.hotSwapBarRect = this.comboBarRect = null;
+    this.trayBounds = null;
+    this.lastBuildSignature = "";
+    this.lastMobilitySignature = "";
+    this.lastStatusSignature = "";
   }
 
   private fs(px: number, s: number): string {
@@ -131,6 +166,193 @@ export class HUD {
     if (this.themeId === "synthwave") this.buildSynth(width, height, s);
     else if (this.themeId === "noir") this.buildNoir(width, height, s);
     else this.buildComic(width, height, s);
+
+    this.buildTacticalTrays(s);
+  }
+
+  private drawTrayFrame(
+    g: Phaser.GameObjects.Graphics,
+    rect: Rect,
+    s: number,
+  ): void {
+    const t = theme();
+    g.clear();
+    if (this.themeId === "comic") {
+      g.fillStyle(0x0b0518, 1);
+      g.fillRoundedRect(rect.x + 3 * s, rect.y + 3 * s, rect.w, rect.h, 8 * s);
+      g.fillStyle(0x2b1266, 0.94);
+      g.fillRoundedRect(rect.x, rect.y, rect.w, rect.h, 8 * s);
+      g.lineStyle(Math.max(2, 2.5 * s), 0x0b0518, 1);
+      g.strokeRoundedRect(rect.x, rect.y, rect.w, rect.h, 8 * s);
+    } else if (this.themeId === "noir") {
+      g.fillStyle(0x060d18, 0.86);
+      g.fillRect(rect.x, rect.y, rect.w, rect.h);
+      g.lineStyle(1, col(t.accent), 0.38);
+      g.strokeRect(rect.x, rect.y, rect.w, rect.h);
+    } else {
+      g.fillStyle(0x0a041a, 0.78);
+      g.fillRect(rect.x, rect.y, rect.w, rect.h);
+      g.lineStyle(1, col(t.accent), 0.36);
+      g.strokeRect(rect.x, rect.y, rect.w, rect.h);
+    }
+  }
+
+  private buildTacticalTrays(s: number): void {
+    const root = this.root!;
+    const t = theme();
+    const trayFontPx = `${Math.max(11, Math.round(11 * s))}px`;
+    const uiFont = font("ui");
+    const monoFont = this.themeId === "noir" ? MONO : uiFont;
+
+    const mobY = Math.max(this.layout.mobilityTray.y, Math.ceil(128 * s));
+    const mobRect: Rect = {
+      x: this.layout.mobilityTray.x,
+      y: mobY,
+      w: this.layout.mobilityTray.w,
+      h: this.layout.mobilityTray.h,
+    };
+    const buildRect: Rect = {
+      x: mobRect.x,
+      y: mobY + mobRect.h + 6,
+      w: mobRect.w,
+      h: this.layout.buildTray.h,
+    };
+    const statusRect: Rect = { ...this.layout.statusRightTray };
+    this.trayBounds = { mobility: mobRect, build: buildRect, status: statusRect };
+
+    // 1) Mobility tray: Drift Dash + Hot-Swap
+    this.mobilityBg = this.scene.add.graphics();
+    this.drawTrayFrame(this.mobilityBg, mobRect, s);
+    root.add(this.mobilityBg);
+
+    const colW = Math.floor((mobRect.w - 18) / 2);
+    const padX = mobRect.x + 8;
+    const rightColX = padX + colW + 4;
+    this.driftStatusText = this.scene.add.text(padX, mobRect.y + 5, "DRIFT LISTO", {
+      fontFamily: monoFont,
+      fontSize: trayFontPx,
+      fontStyle: "bold",
+      color: t.accent,
+    });
+    this.hotSwapStatusText = this.scene.add.text(
+      rightColX,
+      mobRect.y + 5,
+      "RELEVO LISTO",
+      {
+        fontFamily: monoFont,
+        fontSize: trayFontPx,
+        fontStyle: "bold",
+        color: t.accent2,
+      },
+    );
+    this.driftBarRect = {
+      x: padX,
+      y: mobRect.y + mobRect.h - 9,
+      w: colW,
+      h: 4,
+    };
+    this.hotSwapBarRect = {
+      x: rightColX,
+      y: mobRect.y + mobRect.h - 9,
+      w: colW,
+      h: 4,
+    };
+    this.driftBarFill = this.scene.add.graphics();
+    this.hotSwapBarFill = this.scene.add.graphics();
+    root.add([
+      this.driftStatusText,
+      this.hotSwapStatusText,
+      this.driftBarFill,
+      this.hotSwapBarFill,
+    ]);
+
+    // 2) Permanent Build tray: Mejoras / Evoluciones summary
+    this.buildBg = this.scene.add.graphics();
+    this.drawTrayFrame(this.buildBg, buildRect, s);
+    root.add(this.buildBg);
+
+    this.buildTitleText = this.scene.add.text(
+      buildRect.x + 8,
+      buildRect.y + 4,
+      "BUILD · 0 MEJORAS",
+      {
+        fontFamily: monoFont,
+        fontSize: trayFontPx,
+        fontStyle: "bold",
+        color: t.text,
+      },
+    );
+    this.buildChipsText = this.scene.add.text(
+      buildRect.x + 8,
+      buildRect.y + Math.max(17, Math.round(buildRect.h * 0.48)),
+      "Subí de nivel para elegir",
+      {
+        fontFamily: uiFont,
+        fontSize: trayFontPx,
+        color: t.muted,
+      },
+    );
+    root.add([this.buildTitleText, this.buildChipsText]);
+
+    // 3) Status tray: Racha + Overdrive
+    this.statusBg = this.scene.add.graphics();
+    this.drawTrayFrame(this.statusBg, statusRect, s);
+    root.add(this.statusBg);
+
+    this.comboText = this.scene.add.text(statusRect.x + 8, statusRect.y + 5, "RACHA ×1.0", {
+      fontFamily: monoFont,
+      fontSize: trayFontPx,
+      fontStyle: "bold",
+      color: t.coin,
+    });
+    this.overdriveText = this.scene.add
+      .text(statusRect.x + statusRect.w - 8, statusRect.y + 5, "", {
+        fontFamily: monoFont,
+        fontSize: trayFontPx,
+        fontStyle: "bold",
+        color: t.accent2,
+      })
+      .setOrigin(1, 0);
+    this.comboBarRect = {
+      x: statusRect.x + 8,
+      y: statusRect.y + statusRect.h - 9,
+      w: statusRect.w - 16,
+      h: 4,
+    };
+    this.comboBarFill = this.scene.add.graphics();
+    root.add([this.comboText, this.overdriveText, this.comboBarFill]);
+  }
+
+  public getHudDebugInfo(): {
+    themeId: ThemeId;
+    hordeLabel: string;
+    driftLabel: string;
+    hotSwapLabel: string;
+    buildTitle: string;
+    buildChips: string;
+    comboLabel: string;
+    overdriveLabel: string;
+    fontPx: number;
+    traysVisible: boolean;
+    trays: { mobility: Rect; build: Rect; status: Rect } | null;
+  } {
+    return {
+      themeId: this.themeId,
+      hordeLabel: this.hordeText?.text ?? "",
+      driftLabel: this.driftStatusText?.text ?? "",
+      hotSwapLabel: this.hotSwapStatusText?.text ?? "",
+      buildTitle: this.buildTitleText?.text ?? "",
+      buildChips: this.buildChipsText?.text ?? "",
+      comboLabel: this.comboText?.text ?? "",
+      overdriveLabel: this.overdriveText?.text ?? "",
+      fontPx: this.driftStatusText ? parseFloat(this.driftStatusText.style.fontSize as string) : 0,
+      traysVisible:
+        Boolean(this.root?.visible) &&
+        Boolean(this.driftStatusText?.visible) &&
+        Boolean(this.buildTitleText?.visible) &&
+        Boolean(this.comboText?.visible),
+      trays: this.trayBounds,
+    };
   }
 
   private addSlotZone(x: number, y: number, w: number, h: number, index: number): void {
@@ -840,14 +1062,14 @@ export class HUD {
     const hordeCx = bcx;
     const hordeY = 14 * s + 140 * s;
     this.hordeText = this.scene.add
-      .text(hordeCx, hordeY, "¡HORDA EN 25s!", {
+      .text(hordeCx, hordeY, "¡ESCOLTA ACORAZADA 25s!", {
         fontFamily: '"Rubik", sans-serif',
         fontSize: this.fs(11, s),
         fontStyle: "800",
         color: "#0b0518",
       })
       .setOrigin(0.5);
-    const hw = this.hordeText.width + 30 * s;
+    const hw = Math.max(this.hordeText.width + 26 * s, 210 * s);
     const hh = 25 * s;
     hordeBg.fillStyle(ink, 1);
     hordeBg.fillRoundedRect(hordeCx - hw / 2 + 2 * s, hordeY - hh / 2 + 3 * s, hw, hh, 6 * s);
@@ -1060,6 +1282,7 @@ export class HUD {
     waveManager: WaveManager,
     levelUpManager: LevelUpManager,
     time: number,
+    combo?: ComboState,
   ): void {
     const hpInt = Math.round(player.hp);
     if (hpInt !== this.lastHp) {
@@ -1139,29 +1362,21 @@ export class HUD {
         this.drawGradientBar(this.countFill, this.countRect, [0x00f0ff, 0x00f0ff], pct);
       }
       if (this.hordeText) {
+        const hordeName = waveManager.getHordeBannerLabel();
         if (waveManager.isHordeActive) {
-          this.hordeText.setText(this.themeId === "comic" ? "¡HORDA ACTIVA!" : "¡HORDA ACTIVA!");
+          this.hordeText.setText(`¡${hordeName}!`);
         } else if (waveManager.isHordeWarningActive) {
           this.hordeText.setText(
             this.themeId === "noir"
-              ? `PRÓXIMA HORDA · ${seconds}s`
-              : this.themeId === "comic"
-                ? `¡HORDA EN ${seconds}s!`
-                : `¡HORDA EN ${seconds}s!`,
+              ? `${hordeName} · ${seconds}s`
+              : `¡${hordeName} EN ${seconds}s!`,
           );
         } else {
           this.hordeText.setText(
             this.themeId === "noir"
-              ? `PRÓXIMA HORDA · ${seconds}s`
-              : this.themeId === "comic"
-                ? `¡HORDA EN ${seconds}s!`
-                : `PRÓXIMA HORDA ${seconds}s`,
+              ? `${hordeName} · ${seconds}s`
+              : `HORDA ${seconds}s`,
           );
-        }
-        if (this.themeId === "comic") {
-          const tw = this.hordeText.width + 30 * this.layout.scale;
-          // Width change is minor; leave background from build.
-          void tw;
         }
       }
     }
@@ -1270,6 +1485,169 @@ export class HUD {
           slot.cdFill.fillRect(x, slot.cdRect.y, slot.cdRect.w, slot.cdRect.h);
           slot.cdFill.fillStyle(active ? 0x00f0ff : 0x7d6db0, 1);
           slot.cdFill.fillRect(x, slot.cdRect.y, slot.cdRect.w * pct, slot.cdRect.h);
+        }
+      }
+    }
+
+    this.updateTacticalTrays(player, levelUpManager, time, combo);
+  }
+
+  private updateTacticalTrays(
+    player: Player,
+    levelUpManager: LevelUpManager,
+    time: number,
+    combo?: ComboState,
+  ): void {
+    const t = theme();
+
+    // Mobility tray: Drift Dash & Hot-Swap
+    const driftRemMs = player.driftDash.getCooldownRemainingMs(time);
+    const driftPct = player.driftDash.getCooldownProgress(time);
+    const hotBuff = player.hotSwap.isBuffActive(time);
+    const hotRemMs = player.hotSwap.getCooldownRemainingMs(time);
+    const mobSig = `${Math.round(driftRemMs / 100)}:${hotBuff ? 1 : 0}:${Math.round(hotRemMs / 100)}`;
+    if (mobSig !== this.lastMobilitySignature) {
+      this.lastMobilitySignature = mobSig;
+      if (this.driftStatusText) {
+        this.driftStatusText.setText(
+          driftRemMs <= 0
+            ? "DRIFT LISTO"
+            : `DRIFT ${(driftRemMs / 1000).toFixed(1)}s`,
+        );
+        this.driftStatusText.setColor(driftRemMs <= 0 ? t.accent : t.muted);
+      }
+      if (this.hotSwapStatusText) {
+        this.hotSwapStatusText.setText(
+          hotBuff
+            ? "RELEVO +35%"
+            : hotRemMs <= 0
+              ? "RELEVO LISTO"
+              : `RELEVO ${(hotRemMs / 1000).toFixed(1)}s`,
+        );
+        this.hotSwapStatusText.setColor(
+          hotBuff ? t.coin : hotRemMs <= 0 ? t.accent2 : t.muted,
+        );
+      }
+      if (this.driftBarFill && this.driftBarRect) {
+        this.driftBarFill.clear();
+        this.driftBarFill.fillStyle(col(t.xpBg), 0.9);
+        this.driftBarFill.fillRect(
+          this.driftBarRect.x,
+          this.driftBarRect.y,
+          this.driftBarRect.w,
+          this.driftBarRect.h,
+        );
+        this.driftBarFill.fillStyle(col(t.accent), 1);
+        this.driftBarFill.fillRect(
+          this.driftBarRect.x,
+          this.driftBarRect.y,
+          this.driftBarRect.w * driftPct,
+          this.driftBarRect.h,
+        );
+      }
+      if (this.hotSwapBarFill && this.hotSwapBarRect) {
+        const hotPct = hotBuff
+          ? 1
+          : Math.max(0, Math.min(1, 1 - hotRemMs / 2500));
+        this.hotSwapBarFill.clear();
+        this.hotSwapBarFill.fillStyle(col(t.xpBg), 0.9);
+        this.hotSwapBarFill.fillRect(
+          this.hotSwapBarRect.x,
+          this.hotSwapBarRect.y,
+          this.hotSwapBarRect.w,
+          this.hotSwapBarRect.h,
+        );
+        this.hotSwapBarFill.fillStyle(
+          col(hotBuff ? t.coin : t.accent2),
+          1,
+        );
+        this.hotSwapBarFill.fillRect(
+          this.hotSwapBarRect.x,
+          this.hotSwapBarRect.y,
+          this.hotSwapBarRect.w * hotPct,
+          this.hotSwapBarRect.h,
+        );
+      }
+    }
+
+    // Build summary tray
+    const activeUpgrades = levelUpManager.getActivePowerUps(time);
+    const buildSig = activeUpgrades
+      .map((u) => `${u.id}:${u.stacks}`)
+      .join(",");
+    if (buildSig !== this.lastBuildSignature) {
+      this.lastBuildSignature = buildSig;
+      const totalRanks = activeUpgrades.reduce((sum, u) => sum + u.stacks, 0);
+      this.buildTitleText?.setText(
+        `BUILD · ${totalRanks} ${totalRanks === 1 ? "MEJORA" : "MEJORAS"}`,
+      );
+      if (this.buildChipsText) {
+        if (activeUpgrades.length === 0) {
+          this.buildChipsText.setText("Sin mejoras todavía");
+          this.buildChipsText.setColor(t.muted);
+        } else {
+          const shortChips = activeUpgrades
+            .slice(-3)
+            .map((u) => {
+              const prefix = u.category === "evolution" ? "★" : "";
+              const label = u.name.split(" ")[0] ?? u.name;
+              return u.stacks > 1
+                ? `${prefix}${label}×${u.stacks}`
+                : `${prefix}${label}`;
+            })
+            .join(" · ");
+          this.buildChipsText.setText(shortChips);
+          this.buildChipsText.setColor(
+            activeUpgrades.some((u) => u.category === "evolution")
+              ? t.coin
+              : t.accent,
+          );
+        }
+      }
+    }
+
+    // Status tray: Racha + Overdrive
+    const overdrives = levelUpManager.getActiveOverdrives(time);
+    const activeOd = overdrives[0];
+    const kills = combo?.kills ?? 0;
+    const mult = combo?.multiplier ?? 1;
+    const comboProg = combo?.progress ?? 0;
+    const odSec = activeOd ? Math.ceil(activeOd.remainingMs / 1000) : 0;
+    const statusSig = `${kills}:${mult.toFixed(1)}:${Math.round(comboProg * 20)}:${activeOd?.id ?? ""}:${odSec}`;
+    if (statusSig !== this.lastStatusSignature) {
+      this.lastStatusSignature = statusSig;
+      if (this.comboText) {
+        this.comboText.setText(
+          kills > 0 ? `RACHA ×${mult.toFixed(1)} (${kills})` : "RACHA ×1.0",
+        );
+        this.comboText.setColor(kills > 0 ? t.coin : t.muted);
+      }
+      if (this.overdriveText) {
+        this.overdriveText.setText(
+          activeOd ? `OD ${odSec}s` : "",
+        );
+      }
+      if (this.comboBarFill && this.comboBarRect) {
+        const barPct = activeOd
+          ? Math.max(0, Math.min(1, activeOd.remainingMs / OVERDRIVE.DURATION_MS))
+          : comboProg;
+        const barColor = activeOd ? col(t.accent2) : col(t.coin);
+        this.comboBarFill.clear();
+        this.comboBarFill.fillStyle(col(t.xpBg), 0.9);
+        this.comboBarFill.fillRect(
+          this.comboBarRect.x,
+          this.comboBarRect.y,
+          this.comboBarRect.w,
+          this.comboBarRect.h,
+        );
+        if (barPct > 0) {
+          this.comboBarFill.fillStyle(barColor, 1);
+          this.comboBarFill.fillRect(
+            this.comboBarRect.x,
+            this.comboBarRect.y,
+            this.comboBarRect.w * barPct,
+            this.comboBarRect.h,
+          );
         }
       }
     }

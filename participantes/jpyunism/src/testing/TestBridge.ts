@@ -1,5 +1,7 @@
 import type Phaser from "phaser";
 import type { GameScene } from "../scenes/GameScene";
+import type { OverdriveId } from "../systems/RunBuildCatalog";
+import type { EliteKind } from "../entities/EliteModifier";
 
 export type TestPlayerSnapshot = {
   x: number;
@@ -23,17 +25,38 @@ export type TestSceneSnapshot = {
   scene: string;
   player: TestPlayerSnapshot | null;
   wave: TestWaveSnapshot | null;
-  powerUps: Array<{ id: string; remainingMs: number | null }>;
+  powerUps: Array<{ id: string; stacks?: number; remainingMs: number | null }>;
+  overdrives: Array<{ id: string; name: string; remainingMs: number }>;
+  combo: { kills: number; multiplier: number; remainingMs: number; progress: number } | null;
+  arenaPickups: { total: number; credits: number; repairs: number; overdrives: number } | null;
   activeCombatFx: number;
   combatFxSpawned: number;
   cameraShakeActive: boolean;
   screenShake: boolean;
   paused: boolean;
   enemyCount: number;
+  eliteCount: number;
   enemyProjectiles: number;
   chargingShooters: number;
   pendingSpawns: number;
   projectiles: number;
+  activeFireZones: number;
+  totalKills: number;
+  driftDash: {
+    active: boolean;
+    invulnerable: boolean;
+    cooldownRemainingMs: number;
+    totalActivations: number;
+    nearMissCount: number;
+  } | null;
+  hotSwap: {
+    ready: boolean;
+    buffActive: boolean;
+    cooldownRemainingMs: number;
+    totalActivations: number;
+  } | null;
+  combustionCount: number;
+  arcChainCount: number;
 };
 
 export interface NeonDriftTestApi {
@@ -43,10 +66,29 @@ export interface NeonDriftTestApi {
   prepareCombatReadability(): void;
   spawnShooter(): void;
   spawnEnemyType(kind: "chaser" | "shooter" | "tank"): void;
+  spawnEnemyAt(kind: "chaser" | "shooter" | "tank", x: number, y: number): void;
+  spawnEliteAt(
+    kind: "chaser" | "shooter" | "tank",
+    eliteKind: EliteKind,
+    x: number,
+    y: number,
+  ): void;
+  spawnPillarAt(x: number, y: number, size?: number): void;
+  equipWeapons(weaponIds: [string, string]): void;
+  triggerDrift(): boolean;
+  setPlayerShield(value: number): void;
   killAllEnemies(): void;
   forcePlayerDamage(): void;
   scheduleHordeWarning(): void;
   grantPowerUp(id: string): void;
+  grantOverdrive(id: OverdriveId): void;
+  spawnPickupAt(
+    kind: "credit" | "repair" | "overdrive",
+    x: number,
+    y: number,
+    valueOrId?: number | OverdriveId,
+  ): void;
+  setPlayerHp(hp: number): void;
   getSceneDataFlag(key: string): boolean;
   fireOnce(): void;
 }
@@ -76,16 +118,26 @@ export function installTestBridge(game: Phaser.Game): void {
           player: null,
           wave: null,
           powerUps: [],
+          overdrives: [],
+          combo: null,
+          arenaPickups: null,
           activeCombatFx: 0,
           combatFxSpawned: 0,
           cameraShakeActive: false,
           screenShake: false,
           paused: false,
           enemyCount: 0,
+          eliteCount: 0,
           enemyProjectiles: 0,
           chargingShooters: 0,
           pendingSpawns: 0,
           projectiles: 0,
+          activeFireZones: 0,
+          totalKills: 0,
+          driftDash: null,
+          hotSwap: null,
+          combustionCount: 0,
+          arcChainCount: 0,
         };
       }
       return { scene: "GameScene", ...scene.getTestSnapshot() };
@@ -105,6 +157,29 @@ export function installTestBridge(game: Phaser.Game): void {
     spawnEnemyType(kind: "chaser" | "shooter" | "tank"): void {
       activeGameScene(game)?.spawnEnemyTypeForTest(kind);
     },
+    spawnEnemyAt(kind: "chaser" | "shooter" | "tank", x: number, y: number): void {
+      activeGameScene(game)?.spawnEnemyAtForTest(kind, x, y);
+    },
+    spawnEliteAt(
+      kind: "chaser" | "shooter" | "tank",
+      eliteKind: EliteKind,
+      x: number,
+      y: number,
+    ): void {
+      activeGameScene(game)?.spawnEliteAtForTest(kind, eliteKind, x, y);
+    },
+    spawnPillarAt(x: number, y: number, size?: number): void {
+      activeGameScene(game)?.spawnPillarAtForTest(x, y, size);
+    },
+    equipWeapons(weaponIds: [string, string]): void {
+      activeGameScene(game)?.equipWeaponsForTest(weaponIds);
+    },
+    triggerDrift(): boolean {
+      return activeGameScene(game)?.triggerDriftForTest() ?? false;
+    },
+    setPlayerShield(value: number): void {
+      activeGameScene(game)?.setPlayerShieldForTest(value);
+    },
     killAllEnemies(): void {
       activeGameScene(game)?.killAllEnemiesForTest();
     },
@@ -116,6 +191,20 @@ export function installTestBridge(game: Phaser.Game): void {
     },
     grantPowerUp(id: string): void {
       activeGameScene(game)?.grantPowerUpForTest(id);
+    },
+    grantOverdrive(id: OverdriveId): void {
+      activeGameScene(game)?.grantOverdriveForTest(id);
+    },
+    spawnPickupAt(
+      kind: "credit" | "repair" | "overdrive",
+      x: number,
+      y: number,
+      valueOrId?: number | OverdriveId,
+    ): void {
+      activeGameScene(game)?.spawnPickupAtForTest(kind, x, y, valueOrId);
+    },
+    setPlayerHp(hp: number): void {
+      activeGameScene(game)?.setPlayerHpForTest(hp);
     },
     getSceneDataFlag(key: string): boolean {
       return activeGameScene(game)?.getSceneDataFlagForTest(key) ?? false;

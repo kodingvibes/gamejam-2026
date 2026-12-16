@@ -3,6 +3,8 @@ import Phaser from "phaser";
 export interface VirtualJoystickOptions {
   /** Which side of the screen this joystick responds to. Default "left". */
   side?: "left" | "right";
+  /** Optional hit-exclusion predicate so UI buttons on the same half never get hijacked. */
+  isExcludedPoint?: (x: number, y: number) => boolean;
 }
 
 /**
@@ -23,6 +25,7 @@ export class VirtualJoystick {
   private dy: number = 0;
   private touchId: number = -1;
   private readonly side: "left" | "right";
+  private readonly isExcludedPoint?: (x: number, y: number) => boolean;
   private scene: Phaser.Scene;
 
   constructor(
@@ -37,6 +40,7 @@ export class VirtualJoystick {
     this.baseY = y;
     this.radius = radius;
     this.side = opts?.side ?? "left";
+    this.isExcludedPoint = opts?.isExcludedPoint;
 
     this.base = scene.add.circle(x, y, radius, 0xffffff, 0.12);
     this.base.setStrokeStyle(2, 0xffffff, 0.25);
@@ -71,7 +75,9 @@ export class VirtualJoystick {
   }
 
   private onPointerDown(pointer: Phaser.Input.Pointer): void {
+    if (this.active) return;
     if (!this.isInSideZone(pointer.x)) return;
+    if (this.isExcludedPoint?.(pointer.x, pointer.y)) return;
     this.active = true;
     this.touchId = pointer.id;
     this.baseX = pointer.x;
@@ -118,6 +124,11 @@ export class VirtualJoystick {
   /** Returns normalized direction vector { x, y } in [-1, 1]. */
   getDirection(): { x: number; y: number } {
     return { x: this.dx, y: this.dy };
+  }
+
+  /** Current radial deflection magnitude in [0, 1]. */
+  getMagnitude(): number {
+    return Math.hypot(this.dx, this.dy);
   }
 
   /** Whether a touch is currently active on the joystick. */

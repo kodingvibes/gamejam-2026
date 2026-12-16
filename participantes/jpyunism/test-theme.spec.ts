@@ -83,12 +83,17 @@ test("theme picker persists and re-skins the menu", async ({ page }) => {
     .poll(async () => page.evaluate(() => localStorage.getItem("neon-drift:theme")))
     .toBe('{"theme":"comic"}');
 
-  const reopened = await page.evaluate(() => {
-    const scene = (window as unknown as { __game: { scene: { getScene: (k: string) => any } } })
-      .__game.scene.getScene("MenuScene");
-    return !!scene.settingsPanel?.isVisible();
-  });
-  expect(reopened).toBe(true);
+  // The theme change restarts the menu scene and reopens the settings panel
+  // on its next create; poll until that restart has happened.
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        const scene = (window as unknown as { __game: { scene: { getScene: (k: string) => any } } })
+          .__game.scene.getScene("MenuScene");
+        return !!scene.settingsPanel?.isVisible();
+      }),
+    )
+    .toBe(true);
 });
 
 test("switching theme from pause repaints the live run", async ({ page }) => {
@@ -128,11 +133,87 @@ test("switching theme from pause repaints the live run", async ({ page }) => {
   const panelVisible = await page.evaluate(() => {
     const scene = (window as unknown as { __game: { scene: { getScene: (k: string) => any } } })
       .__game.scene.getScene("GameScene");
-    return !!scene.settingsPanel?.isVisible() && !!scene.hud;
+    const info = scene.hud?.getHudDebugInfo();
+    return !!scene.settingsPanel?.isVisible() && !!scene.hud && info?.traysVisible && info?.themeId === "noir" && (info?.fontPx ?? 0) >= 11;
   });
   expect(panelVisible).toBe(true);
+  const noirHud = await page.evaluate(() => {
+    const scene = (window as unknown as { __game: { scene: { getScene: (k: string) => any } } })
+      .__game.scene.getScene("GameScene");
+    return scene.hud?.getHudDebugInfo();
+  });
+  expect(noirHud?.driftLabel).toMatch(/DRIFT/);
+  expect(noirHud?.hotSwapLabel).toMatch(/RELEVO/);
+  expect(noirHud?.buildTitle).toMatch(/BUILD/);
+  expect(noirHud?.comboLabel).toMatch(/RACHA/);
+
+  // Also test switching to COMIC JUICE live so all 3 themes verify HUD rebuild.
+  await page.mouse.click(749, 482);
+  await expect
+    .poll(async () => page.evaluate(() => localStorage.getItem("neon-drift:theme")))
+    .toBe('{"theme":"comic"}');
+  const comicHud = await page.evaluate(() => {
+    const scene = (window as unknown as { __game: { scene: { getScene: (k: string) => any } } })
+      .__game.scene.getScene("GameScene");
+    return scene.hud?.getHudDebugInfo();
+  });
+  expect(comicHud?.traysVisible).toBe(true);
+  expect(comicHud?.themeId).toBe("comic");
+  expect(comicHud?.fontPx ?? 0).toBeGreaterThanOrEqual(11);
+  expect(comicHud?.driftLabel).toMatch(/DRIFT/);
+  expect(comicHud?.hotSwapLabel).toMatch(/RELEVO/);
+  expect(comicHud?.buildTitle).toMatch(/BUILD/);
+  expect(comicHud?.comboLabel).toMatch(/RACHA/);
 
   // ESC resumes the live run.
   await page.keyboard.press("Escape");
   await expect.poll(async () => (await snapshot(page)).paused, { timeout: 3000 }).toBe(false);
+});
+
+test("comic level-up cards stay upright so wrapped text is not clipped", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await setStoredTheme(page, "comic");
+  await openMenu(page);
+  await page.waitForFunction(() => Boolean((window as unknown as { __NEON_DRIFT_TEST__?: unknown }).__NEON_DRIFT_TEST__));
+  await page.evaluate(() => {
+    const menu = (window as unknown as { __game: { scene: { getScene: (k: string) => any } } })
+      .__game.scene.getScene("MenuScene");
+    if (menu) {
+      const sel: string[] = menu.selectedWeapons ?? [];
+      if (!sel.includes("PlasmaGun")) menu.toggleWeapon("PlasmaGun");
+      if (!sel.includes("GrenadeLauncher")) menu.toggleWeapon("GrenadeLauncher");
+      menu.tryStartRun();
+    }
+  });
+  await expect
+    .poll(async () => (await snapshot(page).catch(() => null))?.scene ?? "missing", {
+      timeout: 5000,
+    })
+    .toBe("GameScene");
+  await page.evaluate(() => {
+    (window as unknown as { __NEON_DRIFT_TEST__: { forceLevelUp(): void } }).__NEON_DRIFT_TEST__.forceLevelUp();
+  });
+  // Rotated Phaser 4 containers clip multi-line word-wrapped Text in WebGL, so
+  // comic level-up cards must stay unrotated to keep every description legible.
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        const scene = (window as unknown as { __game: { scene: { getScene: (k: string) => any } } })
+          .__game.scene.getScene("GameScene");
+        const roots = scene.children.list.filter(
+          (c: any) => c.type === "Container" && c.depth >= 2000,
+        );
+        const rotated: number[] = [];
+        const visit = (obj: any) => {
+          if (obj.type === "Container") {
+            if (Math.abs(obj.angle) > 0.01) rotated.push(obj.angle);
+            obj.list.forEach(visit);
+          }
+        };
+        roots.forEach(visit);
+        return rotated.length;
+      }),
+      { timeout: 3000 },
+    )
+    .toBe(0);
 });

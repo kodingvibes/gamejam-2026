@@ -2,7 +2,7 @@ import Phaser from "phaser";
 import type { Enemy } from "../entities/Enemy";
 import type { Player } from "../entities/Player";
 import { COLOR, FX } from "../core/Constants";
-import { col, theme } from "../core/Theme";
+import { col, font, theme } from "../core/Theme";
 
 /**
  * Owns short-lived combat particles and hit flashes. Every decorative object
@@ -11,6 +11,8 @@ import { col, theme } from "../core/Theme";
  */
 export class CombatVfx {
   private readonly particles = new Set<Phaser.GameObjects.Arc>();
+  private readonly transients = new Set<Phaser.GameObjects.GameObject>();
+  private readonly tags = new Set<Phaser.GameObjects.Text>();
   private readonly flashTimers = new Map<Enemy, Phaser.Time.TimerEvent>();
   private spawnedCount = 0;
   private destroyed = false;
@@ -92,6 +94,146 @@ export class CombatVfx {
     }
   }
 
+  public driftTrail(x: number, y: number, moveAngle: number): void {
+    if (this.destroyed) {
+      return;
+    }
+    const accent = col(theme().accent);
+    for (let i = 0; i < 2; i++) {
+      const spread = Phaser.Math.FloatBetween(-0.45, 0.45);
+      this.particle(x, y, accent, 65, 150, moveAngle + Math.PI + spread);
+    }
+  }
+
+  public nearMissBurst(x: number, y: number): void {
+    if (this.destroyed) {
+      return;
+    }
+    const color = col(theme().accent3);
+    for (let i = 0; i < 6; i++) {
+      this.particle(x, y, color, 110, 210);
+    }
+  }
+
+  public hotSwapFlash(player: Player): void {
+    if (this.destroyed || !player.active) {
+      return;
+    }
+    const color = col(theme().accent2);
+    for (let i = 0; i < 4; i++) {
+      this.particle(player.x, player.y, color, 85, 160);
+    }
+  }
+
+  public combustionBurst(x: number, y: number, radius: number): void {
+    if (this.destroyed) {
+      return;
+    }
+    const wave = this.scene.add.circle(
+      x,
+      y,
+      radius * 0.45,
+      col(theme().explosion),
+      0.35,
+    );
+    wave.setStrokeStyle(2.5, col(theme().projFire), 0.95);
+    wave.setDepth(11);
+    this.transients.add(wave);
+    this.scene.tweens.add({
+      targets: wave,
+      radius,
+      alpha: 0,
+      duration: 220,
+      ease: "Quad.easeOut",
+      onComplete: () => {
+        this.transients.delete(wave);
+        if (wave.active) {
+          wave.destroy();
+        }
+      },
+    });
+    const color = col(theme().projFire);
+    for (let i = 0; i < 6; i++) {
+      this.particle(x, y, color, 110, 200);
+    }
+  }
+
+  public arcChain(fromX: number, fromY: number, toX: number, toY: number): void {
+    if (this.destroyed) {
+      return;
+    }
+    const gfx = this.scene.add.graphics();
+    gfx.setDepth(13);
+    const midX = (fromX + toX) / 2 + Phaser.Math.Between(-10, 10);
+    const midY = (fromY + toY) / 2 + Phaser.Math.Between(-10, 10);
+    gfx.lineStyle(4, col(theme().projPulse), 0.35);
+    gfx.beginPath();
+    gfx.moveTo(fromX, fromY);
+    gfx.lineTo(midX, midY);
+    gfx.lineTo(toX, toY);
+    gfx.strokePath();
+    gfx.lineStyle(1.8, COLOR.WHITE_HEX, 0.95);
+    gfx.beginPath();
+    gfx.moveTo(fromX, fromY);
+    gfx.lineTo(midX, midY);
+    gfx.lineTo(toX, toY);
+    gfx.strokePath();
+
+    this.transients.add(gfx);
+    this.scene.tweens.add({
+      targets: gfx,
+      alpha: 0,
+      duration: 140,
+      onComplete: () => {
+        this.transients.delete(gfx);
+        if (gfx.active) {
+          gfx.destroy();
+        }
+      },
+    });
+
+    const color = col(theme().projPulse);
+    for (let i = 0; i < 2; i++) {
+      this.particle(toX, toY, color, 70, 140);
+    }
+  }
+
+  public floatingTag(
+    x: number,
+    y: number,
+    label: string,
+    colorHex: string,
+  ): void {
+    if (this.destroyed || this.tags.size >= FX.MAX_FLOATING_TAGS) {
+      return;
+    }
+    const tag = this.scene.add
+      .text(x, y - 14, label, {
+        fontFamily: font("ui"),
+        fontSize: "12px",
+        fontStyle: "bold",
+        color: colorHex,
+        stroke: "#060812",
+        strokeThickness: 2,
+      })
+      .setOrigin(0.5)
+      .setDepth(22);
+    this.tags.add(tag);
+    this.scene.tweens.add({
+      targets: tag,
+      y: y - 34,
+      alpha: 0,
+      duration: FX.FLOATING_TAG_DURATION_MS,
+      ease: "Quad.easeOut",
+      onComplete: () => {
+        this.tags.delete(tag);
+        if (tag.active) {
+          tag.destroy();
+        }
+      },
+    });
+  }
+
   public destroy(): void {
     if (this.destroyed) {
       return;
@@ -101,6 +243,16 @@ export class CombatVfx {
       timer.remove(false);
     }
     this.flashTimers.clear();
+    for (const obj of this.transients) {
+      this.scene.tweens.killTweensOf(obj);
+      obj.destroy();
+    }
+    this.transients.clear();
+    for (const tag of this.tags) {
+      this.scene.tweens.killTweensOf(tag);
+      tag.destroy();
+    }
+    this.tags.clear();
     for (const particle of this.particles) {
       this.scene.tweens.killTweensOf(particle);
       particle.destroy();
