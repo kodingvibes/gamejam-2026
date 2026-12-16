@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import { Weapon } from "./Weapon";
+import { col, texKey, theme } from "../core/Theme";
 
 /**
  * PlasmaGun — single cyan projectile, mid cooldown, mid damage, mid range.
@@ -16,7 +17,7 @@ export class PlasmaGun extends Weapon {
     const projectiles = scene.data.get("projectileGroup") as Phaser.Physics.Arcade.Group | undefined;
     if (!projectiles) return;
 
-    const proj = projectiles.get(x, y, "projectile-plasma") as
+    const proj = projectiles.get(x, y, texKey("projectile-plasma")) as
       | Phaser.Physics.Arcade.Image
       | undefined;
 
@@ -26,7 +27,7 @@ export class PlasmaGun extends Weapon {
 
     proj.setActive(true);
     proj.setVisible(true);
-    proj.setTexture("projectile-plasma");
+    proj.setTexture(texKey("projectile-plasma"));
     proj.setPosition(x, y);
     proj.setData("damage", this.damage);
     proj.setData("source", "weapon");
@@ -43,7 +44,7 @@ export class PlasmaGun extends Weapon {
 
     // Cheap trail: a single fading circle spawned at the projectile origin.
     // The ship is already cyan so we keep the trail in the same hue.
-    const trail = scene.add.circle(x, y, 4, 0x00ffff, 0.5);
+    const trail = scene.add.circle(x, y, 4, col(theme().projPlasma), 0.5);
     scene.tweens.add({
       targets: trail,
       alpha: 0,

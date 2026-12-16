@@ -1,5 +1,6 @@
 import Phaser from "phaser";
-import { VISUAL_HEX } from "../ui/VisualTokens";
+
+import { col, texKey, theme } from "../core/Theme";
 
 /**
  * Builds the neon arena: a solid border wall plus a scatter of pillar
@@ -26,8 +27,13 @@ export class MapGenerator {
   public static readonly PILLAR_COUNT_MAX = 25;
   public static readonly SAFE_CENTER_HALF = 200; // 400x400 safe square
 
-  private static readonly WALL_TEXTURE_KEY = "wall";
-  private static readonly PILLAR_TEXTURE_KEY = "pillar";
+  private static wallKey(): string {
+    return texKey("wall");
+  }
+
+  private static pillarKey(): string {
+    return texKey("pillar");
+  }
 
   /**
    * Builds the map and returns the StaticGroup containing every static body
@@ -39,31 +45,34 @@ export class MapGenerator {
     height: number,
   ): Phaser.Physics.Arcade.StaticGroup {
     const obstacles = scene.physics.add.staticGroup();
+    const th = theme();
 
     MapGenerator.generateTextures(scene);
+    const wallKey = MapGenerator.wallKey();
+    const pillarKey = MapGenerator.pillarKey();
 
     // ---- Border walls (top, bottom, left, right) ----
     const t = MapGenerator.WALL_THICKNESS;
-    const wallTop = scene.add.image(width / 2, t / 2, MapGenerator.WALL_TEXTURE_KEY);
+    const wallTop = scene.add.image(width / 2, t / 2, wallKey);
     wallTop.setDisplaySize(width, t);
     obstacles.add(wallTop);
 
     const wallBottom = scene.add.image(
       width / 2,
       height - t / 2,
-      MapGenerator.WALL_TEXTURE_KEY,
+      wallKey,
     );
     wallBottom.setDisplaySize(width, t);
     obstacles.add(wallBottom);
 
-    const wallLeft = scene.add.image(t / 2, height / 2, MapGenerator.WALL_TEXTURE_KEY);
+    const wallLeft = scene.add.image(t / 2, height / 2, wallKey);
     wallLeft.setDisplaySize(t, height);
     obstacles.add(wallLeft);
 
     const wallRight = scene.add.image(
       width - t / 2,
       height / 2,
-      MapGenerator.WALL_TEXTURE_KEY,
+      wallKey,
     );
     wallRight.setDisplaySize(t, height);
     obstacles.add(wallRight);
@@ -124,7 +133,7 @@ export class MapGenerator {
         continue;
       }
 
-      const pillar = scene.add.image(x, y, MapGenerator.PILLAR_TEXTURE_KEY);
+      const pillar = scene.add.image(x, y, pillarKey);
       pillar.setDisplaySize(size, size);
       obstacles.add(pillar);
 
@@ -132,7 +141,9 @@ export class MapGenerator {
       // border. Sized just larger than the pillar so it reads as bloom
       // rather than a halo. Per-pillar alpha tween is staggered so the
       // arena doesn't pulse in unison (would feel mechanical).
-      const glow = scene.add.circle(x, y, half + 6, VISUAL_HEX.cyan, 0.04);
+      const glowColor = col(th.id === "comic" ? th.accent2 : th.grid);
+      const glow = scene.add.circle(x, y, half + 6, glowColor, 0.06);
+      glow.setData("themeGlow", true);
       glow.setDepth(pillar.depth - 1);
       scene.tweens.add({
         targets: glow,
@@ -155,26 +166,44 @@ export class MapGenerator {
    * generate() during scene restarts doesn't double-register.
    */
   private static generateTextures(scene: Phaser.Scene): void {
-    if (!scene.textures.exists(MapGenerator.WALL_TEXTURE_KEY)) {
+    const th = theme();
+    const wallKey = MapGenerator.wallKey();
+    const pillarKey = MapGenerator.pillarKey();
+
+    if (!scene.textures.exists(wallKey)) {
       const g = scene.make.graphics({ x: 0, y: 0 }, false);
-      g.fillStyle(VISUAL_HEX.panel, 1);
+      const comic = th.id === "comic";
+      g.fillStyle(col(comic ? th.wall : th.bg), 1);
       g.fillRect(0, 0, 4, 4);
-      g.lineStyle(1, VISUAL_HEX.cyan, 0.35);
+      g.lineStyle(comic ? 1.5 : 1, col(th.wall), 1);
       g.strokeRect(0.5, 0.5, 3, 3);
-      g.generateTexture(MapGenerator.WALL_TEXTURE_KEY, 4, 4);
+      g.generateTexture(wallKey, 4, 4);
       g.destroy();
     }
 
-    if (!scene.textures.exists(MapGenerator.PILLAR_TEXTURE_KEY)) {
+    if (!scene.textures.exists(pillarKey)) {
       const g = scene.make.graphics({ x: 0, y: 0 }, false);
-      g.fillStyle(VISUAL_HEX.panel, 1);
+      g.fillStyle(col(th.pillarFill), 1);
       g.fillRect(0, 0, 32, 32);
-      g.lineStyle(2, VISUAL_HEX.cyan, 0.65);
+      const strokeW = th.id === "comic" ? 4 : 2;
+      g.lineStyle(strokeW, col(th.pillarStroke), 1);
       g.strokeRect(1, 1, 30, 30);
-      // Inner accent — restrained tech mark, subordinate to enemies.
-      g.lineStyle(1, VISUAL_HEX.muted, 0.9);
-      g.strokeRect(8, 8, 16, 16);
-      g.generateTexture(MapGenerator.PILLAR_TEXTURE_KEY, 32, 32);
+      if (th.id === "noir") {
+        g.lineStyle(1, col(th.pillarAccent), 0.85);
+        g.strokeRect(6, 6, 20, 20);
+        g.fillStyle(col(th.accent3), 0.9);
+        g.fillRect(4, 4, 7, 2);
+        g.fillRect(4, 4, 2, 7);
+      } else if (th.id === "comic") {
+        g.lineStyle(3, col(th.border), 1);
+        g.strokeRect(7, 7, 18, 18);
+        g.fillStyle(col(th.pillarAccent), 1);
+        g.fillRect(12, 12, 8, 8);
+      } else {
+        g.lineStyle(1, col(th.pillarAccent), 1);
+        g.strokeRect(8, 8, 16, 16);
+      }
+      g.generateTexture(pillarKey, 32, 32);
       g.destroy();
     }
   }

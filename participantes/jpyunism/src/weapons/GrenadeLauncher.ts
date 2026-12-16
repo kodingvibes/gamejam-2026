@@ -1,6 +1,7 @@
 import Phaser from "phaser";
 import { Weapon } from "./Weapon";
 import { Enemy } from "../entities/Enemy";
+import { col, texKey, theme } from "../core/Theme";
 
 const EXPLOSION_RADIUS = 60;
 const FUSE_MS = 500;
@@ -14,14 +15,14 @@ export class GrenadeLauncher extends Weapon {
   private readonly projectileSpeed: number = 350;
 
   constructor() {
-    super("Grenade", 40, 1500, 300);
+    super("Granada", 40, 1500, 300);
   }
 
   public fire(scene: Phaser.Scene, x: number, y: number, angle: number): void {
     const projectiles = scene.data.get("projectileGroup") as Phaser.Physics.Arcade.Group | undefined;
     if (!projectiles) return;
 
-    const proj = projectiles.get(x, y, "projectile-grenade") as
+    const proj = projectiles.get(x, y, texKey("projectile-grenade")) as
       | Phaser.Physics.Arcade.Image
       | undefined;
 
@@ -31,7 +32,7 @@ export class GrenadeLauncher extends Weapon {
 
     proj.setActive(true);
     proj.setVisible(true);
-    proj.setTexture("projectile-grenade");
+    proj.setTexture(texKey("projectile-grenade"));
     proj.setPosition(x, y);
     proj.setData("damage", this.damage);
     proj.setData("source", "weapon");
@@ -49,7 +50,7 @@ export class GrenadeLauncher extends Weapon {
     body.setCollideWorldBounds(true);
 
     // Glow trail in the projectile's own hue.
-    const trail = scene.add.circle(x, y, 6, 0xff00ff, 0.5);
+    const trail = scene.add.circle(x, y, 6, col(theme().projGrenade), 0.5);
     scene.tweens.add({
       targets: trail,
       alpha: 0,
@@ -85,8 +86,8 @@ export class GrenadeLauncher extends Weapon {
     const ey = proj.y;
 
     // Visual: expanding orange/red circle that fades out
-    const fx = scene.add.circle(ex, ey, EXPLOSION_RADIUS, 0xff5522, 0.7);
-    fx.setStrokeStyle(3, 0xffaa00, 1);
+    const fx = scene.add.circle(ex, ey, EXPLOSION_RADIUS, col(theme().explosion), 0.7);
+    fx.setStrokeStyle(3, col(theme().explosionRing), 1);
     scene.tweens.add({
       targets: fx,
       radius: EXPLOSION_RADIUS * 1.4,

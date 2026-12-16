@@ -15,6 +15,7 @@ import { WaveManager } from "../systems/WaveManager";
 import { LevelUpManager } from "../systems/LevelUpManager";
 import { MetaProgress, applyMetaBonuses } from "../store/MetaProgress";
 import { HUD } from "../ui/HUD";
+import { addScreenOverlay } from "../ui/ScreenFx";
 import { AudioManager } from "../audio/AudioManager";
 import { SettingsPanel } from "../ui/SettingsPanel";
 import { EventBus, SPECTACLE_ENTRANCE, SPECTACLE_ACTION, SPECTACLE_HIT } from "../core/EventBus";
@@ -23,10 +24,11 @@ import { VirtualJoystick } from "../systems/VirtualJoystick";
 import { FireButton } from "../systems/FireButton";
 import { MobileBootstrap } from "../systems/MobileBootstrap";
 import { RotateOverlay } from "../systems/RotateOverlay";
-import { VISUAL_HEX } from "../ui/VisualTokens";
+
 import type { TestSceneSnapshot } from "../testing/TestBridge";
 import { CombatVfx } from "../systems/CombatVfx";
 import { loadSettings } from "../systems/SettingsStore";
+import { col, font, texKey, theme } from "../core/Theme";
 
 /** Battle-track pool. Keys are mirrored in the preload() loader below. */
 const BATTLE_TRACK_KEYS = [
@@ -50,7 +52,11 @@ export class GameScene extends Phaser.Scene {
   private waveManager!: WaveManager;
   private levelUpManager!: LevelUpManager;
   private hud!: HUD;
+  private screenFx: Phaser.GameObjects.Image | null = null;
   private pauseOverlay: Phaser.GameObjects.Container | null = null;
+  private pauseText: Phaser.GameObjects.Text | null = null;
+  private runStartedAt = 0;
+  private totalKills = 0;
   private pauseActions: Phaser.GameObjects.GameObject[] = [];
   private isPaused: boolean = false;
   private runCoins: number = 0;
@@ -165,6 +171,9 @@ export class GameScene extends Phaser.Scene {
     this.arenaHeight = Math.max(GAME.HEIGHT, Math.ceil(height));
     this.physics.world.setBounds(0, 0, this.arenaWidth, this.arenaHeight);
     this.cameras.main.setBounds(0, 0, this.arenaWidth, this.arenaHeight);
+    this.cameras.main.setBackgroundColor(col(theme().bg));
+    this.runStartedAt = this.time.now;
+    this.totalKills = 0;
 
     // Generate textures before creating any sprite that needs them
     this.generatePlayerTexture();
@@ -186,9 +195,9 @@ export class GameScene extends Phaser.Scene {
     this.playerGlow = this.add.circle(
       this.player.x,
       this.player.y,
-      16,
-      0x00ffff,
-      0.15,
+      18,
+      col(theme().playerGlow),
+      0.16,
     );
     this.playerGlow.setDepth(this.player.depth - 1);
     this.tweens.add({
@@ -327,8 +336,11 @@ export class GameScene extends Phaser.Scene {
         }
       },
       onPauseRequested: () => this.togglePause(),
+      getHostiles: () =>
+        (this.enemies.getChildren() as Enemy[]).filter((e) => e.active).length,
     });
     this.hud.coins = this.runCoins;
+    this.refreshScreenFx();
 
     // Spectacle: entrance — player and enemies are now in the arena
     EventBus.emit(SPECTACLE_ENTRANCE, { x: this.player.x, y: this.player.y });
@@ -359,6 +371,9 @@ export class GameScene extends Phaser.Scene {
     this.arenaHeight = nextH;
     this.physics.world.setBounds(0, 0, this.arenaWidth, this.arenaHeight);
     this.cameras.main.setBounds(0, 0, this.arenaWidth, this.arenaHeight);
+    this.cameras.main.setBackgroundColor(col(theme().bg));
+    this.runStartedAt = this.time.now;
+    this.totalKills = 0;
 
     // Rebuild walls + pillars and rewire the colliders.
     for (const c of this.obstacleColliders) {
@@ -374,6 +389,14 @@ export class GameScene extends Phaser.Scene {
 
     // Redraw the fixed background grid to span the new viewport.
     this.drawBackgroundGrid();
+    this.refreshScreenFx();
+  }
+
+  private refreshScreenFx(): void {
+    this.screenFx?.destroy();
+    this.screenFx = null;
+    const { width, height } = this.scale;
+    this.screenFx = addScreenOverlay(this, width, height, 1940);
   }
 
   /** Development/E2E snapshot. Reads state only; never mutates the run. */
@@ -546,26 +569,118 @@ export class GameScene extends Phaser.Scene {
    * pinned to the camera while the world scrolls underneath.
    */
   private drawBackgroundGrid(): void {
-    // Tear down the previous grid (if any) before drawing a fresh one so a
-    // resize doesn't leave stale lines behind.
     if (this.bgGrid) {
       this.bgGrid.destroy();
       this.bgGrid = null;
     }
 
+    const t = theme();
+    const { width, height } = this.scale;
     const grid = this.add.graphics();
     this.bgGrid = grid;
     grid.setScrollFactor(0);
     grid.setDepth(-10);
-    grid.lineStyle(1, VISUAL_HEX.grid, 0.16);
 
-    const { width, height } = this.scale;
-    const step = 40;
-    for (let x = 0; x <= width; x += step) {
-      grid.lineBetween(x, 0, x, height);
-    }
-    for (let y = 0; y <= height; y += step) {
-      grid.lineBetween(0, y, width, y);
+    if (t.gridStyle === "grid") {
+      // Synthwave arena: cyan verticals, magenta horizontals, intersection dots.
+      const step = 48;
+      for (let x = 0; x <= width; x += step) {
+        grid.lineStyle(
+          1,
+          x % 96 === 0 ? col(t.accent) : col(t.accent2),
+          x % 96 === 0 ? 0.16 : 0.07,
+        );
+        grid.lineBetween(x, 0, x, height);
+      }
+      for (let y = 0; y <= height; y += step) {
+        grid.lineStyle(
+          1,
+          y % 96 === 0 ? col(t.accent2) : col(t.accent),
+          y % 96 === 0 ? 0.14 : 0.06,
+        );
+        grid.lineBetween(0, y, width, y);
+      }
+      grid.fillStyle(col(t.accent), 0.3);
+      for (let x = 96; x < width; x += 192) {
+        for (let y = 96; y < height; y += 192) {
+          grid.fillRect(x - 1, y - 1, 2, 2);
+        }
+      }
+      // Glowing magenta arena frame + inner line + yellow corner brackets.
+      grid.lineStyle(Math.max(4, Math.round(8 * this.scale.width / 1280)), col(t.accent2), 0.22);
+      grid.strokeRect(4, 4, width - 8, height - 8);
+      grid.lineStyle(Math.max(2, Math.round(4 * this.scale.width / 1280)), col(t.accent2), 0.95);
+      grid.strokeRect(4, 4, width - 8, height - 8);
+      grid.lineStyle(1, 0xffb4ff, 0.85);
+      grid.strokeRect(8, 8, width - 16, height - 16);
+      grid.lineStyle(Math.max(2, 3 * (this.scale.width / 1280)), col(t.accent3), 0.5);
+      const c = 18;
+      const d = 40;
+      grid.lineBetween(c, c, d, c);
+      grid.lineBetween(c, c, c, d);
+      grid.lineBetween(width - c, c, width - d, c);
+      grid.lineBetween(width - c, c, width - c, d);
+      grid.lineBetween(c, height - c, d, height - c);
+      grid.lineBetween(c, height - c, c, height - d);
+      grid.lineBetween(width - c, height - c, width - d, height - c);
+      grid.lineBetween(width - c, height - c, width - c, height - d);
+    } else if (t.gridStyle === "hex") {
+      grid.lineStyle(1, col(t.grid), t.gridAlpha);
+      const R = 34;
+      const hx = R * 1.5;
+      const hy = R * Math.sqrt(3);
+      for (let c = -1; c < width / hx + 2; c++) {
+        for (let r = -1; r < height / hy + 2; r++) {
+          const cx = c * hx;
+          const cy = r * hy + (c % 2 ? hy / 2 : 0);
+          grid.beginPath();
+          for (let i = 0; i < 6; i++) {
+            const a = (i * Math.PI) / 3;
+            const px = cx + Math.cos(a) * R * 0.94;
+            const py = cy + Math.sin(a) * R * 0.94;
+            if (i === 0) grid.moveTo(px, py);
+            else grid.lineTo(px, py);
+          }
+          grid.closePath();
+          grid.strokePath();
+        }
+      }
+      // Thin cyan frame with corner brackets.
+      grid.lineStyle(1, col(t.accent), 0.35);
+      grid.strokeRect(4, 4, width - 8, height - 8);
+      grid.lineStyle(2, col(t.accent), 0.8);
+      const b = 22;
+      grid.lineBetween(4, 4 + b, 4, 4);
+      grid.lineBetween(4, 4, 4 + b, 4);
+      grid.lineBetween(width - 4 - b, 4, width - 4, 4);
+      grid.lineBetween(width - 4, 4, width - 4, 4 + b);
+      grid.lineBetween(4, height - 4 - b, 4, height - 4);
+      grid.lineBetween(4, height - 4, 4 + b, height - 4);
+      grid.lineBetween(width - 4 - b, height - 4, width - 4, height - 4);
+      grid.lineBetween(width - 4, height - 4 - b, width - 4, height - 4);
+    } else {
+      grid.fillStyle(col(t.grid), t.gridAlpha * 0.45);
+      for (let y = 0; y <= height; y += 40) {
+        for (let x = 0; x <= width; x += 40) {
+          grid.fillCircle(x, y, 2.4);
+        }
+      }
+      grid.lineStyle(2, col(t.grid), t.gridAlpha * 0.55);
+      for (let x = 0; x <= width; x += 80) grid.lineBetween(x, 0, x, height);
+      for (let y = 0; y <= height; y += 80) grid.lineBetween(0, y, width, y);
+      // Dashed yellow arena border.
+      const dash = 18;
+      const gap = 12;
+      const yw = Math.max(3, Math.round(4 * this.scale.width / 1280));
+      grid.fillStyle(col(t.accent), 0.95);
+      for (let x = 0; x < width; x += dash + gap) {
+        grid.fillRect(x, 3, Math.min(dash, width - x), yw);
+        grid.fillRect(x, height - 3 - yw, Math.min(dash, width - x), yw);
+      }
+      for (let y = 0; y < height; y += dash + gap) {
+        grid.fillRect(3, y, yw, Math.min(dash, height - y));
+        grid.fillRect(width - 3 - yw, y, yw, Math.min(dash, height - y));
+      }
     }
   }
 
@@ -578,7 +693,7 @@ export class GameScene extends Phaser.Scene {
     scene: Phaser.Scene,
     proj: Phaser.Physics.Arcade.Image,
   ): void {
-    const trail = scene.add.circle(proj.x, proj.y, 4, 0x00ffff, 0.5);
+    const trail = scene.add.circle(proj.x, proj.y, 4, col(theme().projPulse), 0.5);
     scene.tweens.add({
       targets: trail,
       alpha: 0,
@@ -593,103 +708,285 @@ export class GameScene extends Phaser.Scene {
   }
 
   private generatePlayerTexture(): void {
+    const t = theme();
+    const key = texKey("player");
+    if (this.textures.exists(key)) return;
     const g = this.make.graphics({ x: 0, y: 0 }, false);
-    g.fillStyle(0x00ffff, 1);
-    g.fillCircle(12, 12, 10);
-    g.fillStyle(0xffffff, 1);
-    g.fillTriangle(22, 12, 12, 4, 12, 20); // arrow tip
-    g.generateTexture("player", 24, 24);
+    const ink = col(t.border);
+
+    if (t.spriteStyle === "noir") {
+      const kite = [
+        new Phaser.Math.Vector2(23, 12),
+        new Phaser.Math.Vector2(11, 4),
+        new Phaser.Math.Vector2(3, 12),
+        new Phaser.Math.Vector2(11, 20),
+      ];
+      g.fillStyle(col(t.player), 1);
+      g.fillPoints(kite, true);
+      g.lineStyle(1.5, col(t.playerCore), 1);
+      g.strokePoints(kite, true);
+      g.fillStyle(col(t.bg), 1);
+      g.fillCircle(12, 12, 2.6);
+      g.lineStyle(1, col(t.accent), 1);
+      g.strokeCircle(12, 12, 2.6);
+      g.fillStyle(col(t.accent2), 1);
+      g.fillCircle(8, 8, 1.2);
+      g.fillCircle(8, 16, 1.2);
+    } else if (t.spriteStyle === "comic") {
+      const hull = [
+        new Phaser.Math.Vector2(22, 12),
+        new Phaser.Math.Vector2(10, 4),
+        new Phaser.Math.Vector2(4, 6),
+        new Phaser.Math.Vector2(7, 12),
+        new Phaser.Math.Vector2(4, 18),
+        new Phaser.Math.Vector2(10, 20),
+      ];
+      g.fillStyle(ink, 1);
+      g.fillPoints(
+        hull.map((v) => new Phaser.Math.Vector2(v.x + 0.6, v.y + 0.6)),
+        true,
+      );
+      g.fillStyle(col(t.player), 1);
+      g.fillPoints(hull, true);
+      g.lineStyle(2, ink, 1);
+      g.strokePoints(hull, true);
+      g.fillStyle(ink, 1);
+      g.fillCircle(9.5, 12, 2.6);
+      g.fillStyle(col(t.accent), 1);
+      g.fillCircle(9.5, 12, 1.1);
+    } else {
+      // Synthwave chevron ship with cockpit and magenta wing accents.
+      const hull = [
+        new Phaser.Math.Vector2(22, 12),
+        new Phaser.Math.Vector2(10, 4),
+        new Phaser.Math.Vector2(4, 6),
+        new Phaser.Math.Vector2(7, 12),
+        new Phaser.Math.Vector2(4, 18),
+        new Phaser.Math.Vector2(10, 20),
+      ];
+      g.fillStyle(col(t.player), 1);
+      g.fillPoints(hull, true);
+      g.lineStyle(1.2, col(t.playerCore), 0.95);
+      g.strokePoints(hull, true);
+      g.fillStyle(col(t.playerCore), 1);
+      g.fillTriangle(20, 12, 12, 7, 12, 17);
+      g.fillStyle(col(t.bg), 1);
+      g.fillCircle(10, 12, 2.7);
+      g.lineStyle(1.2, col(t.accent), 1);
+      g.strokeCircle(10, 12, 2.7);
+      g.fillStyle(col(t.accent2), 1);
+      g.fillTriangle(5, 5, 10, 8, 7, 9);
+      g.fillTriangle(5, 19, 10, 16, 7, 15);
+    }
+    g.generateTexture(key, 24, 24);
     g.destroy();
   }
 
   private generateEnemyTextures(): void {
-    // Shapes are white silhouettes; Enemy applies each type's semantic tint.
-    // Chaser — coral triangle pointing in its travel direction.
-    const chaser = this.make.graphics({ x: 0, y: 0 }, false);
-    chaser.fillStyle(0xffffff, 1);
-    chaser.fillTriangle(19, 10, 2, 2, 2, 18);
-    chaser.fillStyle(0xdddddd, 1);
-    chaser.fillTriangle(12, 10, 5, 5, 5, 15);
-    chaser.generateTexture(
-      "enemy-chaser",
-      ENEMY.CHASER.textureSize,
-      ENEMY.CHASER.textureSize,
-    );
-    chaser.destroy();
+    const t = theme();
+    const comic = t.spriteStyle === "comic";
+    const ink = 0x0b0518;
 
-    // Shooter — amber diamond with a short barrel marking its facing.
-    const shooter = this.make.graphics({ x: 0, y: 0 }, false);
-    shooter.fillStyle(0xffffff, 1);
-    shooter.fillPoints(
-      [
+    // Chaser — dart pointing right. White silhouette so Enemy can tint it.
+    if (!this.textures.exists(texKey("enemy-chaser"))) {
+      const chaser = this.make.graphics({ x: 0, y: 0 }, false);
+      if (comic) {
+        chaser.fillStyle(ink, 1);
+        chaser.fillTriangle(20, 10, 0, 0, 0, 20);
+      }
+      chaser.fillStyle(0xffffff, 1);
+      chaser.fillTriangle(19, 10, 2, 2, 2, 18);
+      chaser.fillStyle(0xdddddd, 1);
+      chaser.fillTriangle(12, 10, 5, 5, 5, 15);
+      if (comic) {
+        chaser.fillStyle(0xdddddd, 1);
+        chaser.fillCircle(8, 7, 1.6);
+        chaser.fillCircle(8, 13, 1.6);
+      }
+      chaser.generateTexture(
+        texKey("enemy-chaser"),
+        ENEMY.CHASER.textureSize,
+        ENEMY.CHASER.textureSize,
+      );
+      chaser.destroy();
+    }
+
+    // Shooter — diamond with a short barrel marking its facing.
+    if (!this.textures.exists(texKey("enemy-shooter"))) {
+      const shooter = this.make.graphics({ x: 0, y: 0 }, false);
+      const diamond = [
         new Phaser.Math.Vector2(10, 1),
         new Phaser.Math.Vector2(19, 10),
         new Phaser.Math.Vector2(10, 19),
         new Phaser.Math.Vector2(1, 10),
-      ],
-      true,
-    );
-    shooter.fillStyle(0xdddddd, 1);
-    shooter.fillRect(13, 9, 5, 2);
-    shooter.generateTexture(
-      "enemy-shooter",
-      ENEMY.SHOOTER.textureSize,
-      ENEMY.SHOOTER.textureSize,
-    );
-    shooter.destroy();
-
-    // Tank — magenta hexagon with a heavier front notch.
-    const tank = this.make.graphics({ x: 0, y: 0 }, false);
-    const cx = 16;
-    const cy = 16;
-    const radius = 14;
-    const points = Array.from({ length: 6 }, (_, i) => {
-      const angle = (Math.PI * 2 * i) / 6;
-      return new Phaser.Math.Vector2(
-        cx + Math.cos(angle) * radius,
-        cy + Math.sin(angle) * radius,
+      ];
+      if (comic) {
+        shooter.fillStyle(ink, 1);
+        shooter.fillPoints(
+          [
+            new Phaser.Math.Vector2(10, 0),
+            new Phaser.Math.Vector2(20, 10),
+            new Phaser.Math.Vector2(10, 20),
+            new Phaser.Math.Vector2(0, 10),
+          ],
+          true,
+        );
+      }
+      shooter.fillStyle(0xffffff, 1);
+      shooter.fillPoints(diamond, true);
+      shooter.fillStyle(0xdddddd, 1);
+      shooter.fillRect(13, 9, 5, 2);
+      if (comic) {
+        shooter.fillStyle(ink, 1);
+        shooter.fillCircle(9, 10, 2.4);
+      }
+      shooter.generateTexture(
+        texKey("enemy-shooter"),
+        ENEMY.SHOOTER.textureSize,
+        ENEMY.SHOOTER.textureSize,
       );
-    });
-    tank.fillStyle(0xffffff, 1);
-    tank.fillPoints(points, true);
-    tank.fillStyle(0xcccccc, 1);
-    tank.fillRect(22, 13, 6, 6);
-    tank.generateTexture(
-      "enemy-tank",
-      ENEMY.TANK.textureSize,
-      ENEMY.TANK.textureSize,
-    );
-    tank.destroy();
+      shooter.destroy();
+    }
+
+    // Tank — hexagon with a heavier front notch.
+    if (!this.textures.exists(texKey("enemy-tank"))) {
+      const tank = this.make.graphics({ x: 0, y: 0 }, false);
+      const cx = 16;
+      const cy = 16;
+      const radius = comic ? 12 : 14;
+      const points = Array.from({ length: 6 }, (_, i) => {
+        const angle = (Math.PI * 2 * i) / 6;
+        return new Phaser.Math.Vector2(
+          cx + Math.cos(angle) * radius,
+          cy + Math.sin(angle) * radius,
+        );
+      });
+      if (comic) {
+        tank.fillStyle(ink, 1);
+        tank.fillCircle(16, 16, 15.5);
+      }
+      tank.fillStyle(0xffffff, 1);
+      tank.fillPoints(points, true);
+      tank.fillStyle(0xcccccc, 1);
+      tank.fillRect(22, 13, 6, 6);
+      if (comic) {
+        tank.fillStyle(ink, 1);
+        tank.fillCircle(16, 16, 4.5);
+      }
+      tank.generateTexture(
+        texKey("enemy-tank"),
+        ENEMY.TANK.textureSize,
+        ENEMY.TANK.textureSize,
+      );
+      tank.destroy();
+    }
   }
 
   private generateProjectileTextures(): void {
-    // Plasma — 6px cyan circle on a 12x12 canvas (origin centered)
-    const plasma = this.make.graphics({ x: 0, y: 0 }, false);
-    plasma.fillStyle(0x00ffff, 1);
-    plasma.fillCircle(6, 6, 5);
-    plasma.generateTexture("projectile-plasma", 12, 12);
-    plasma.destroy();
+    const t = theme();
+    const ink = col(t.border);
+    const comic = t.spriteStyle === "comic";
+    const bullet = (name: string, size: number, color: string, radius: number): void => {
+      const key = texKey(name);
+      if (this.textures.exists(key)) return;
+      const g = this.make.graphics({ x: 0, y: 0 }, false);
+      if (comic) {
+        g.fillStyle(ink, 1);
+        g.fillCircle(size / 2, size / 2, radius + 1.5);
+      }
+      g.fillStyle(col(color), 1);
+      g.fillCircle(size / 2, size / 2, radius);
+      if (!comic) {
+        g.fillStyle(col(t.playerCore), 1);
+        g.fillCircle(size / 2, size / 2, Math.max(1, radius * 0.45));
+      }
+      g.generateTexture(key, size, size);
+      g.destroy();
+    };
 
-    // Grenade — 8px magenta circle on a 16x16 canvas
-    const grenade = this.make.graphics({ x: 0, y: 0 }, false);
-    grenade.fillStyle(0xff00ff, 1);
-    grenade.fillCircle(8, 8, 7);
-    grenade.generateTexture("projectile-grenade", 16, 16);
-    grenade.destroy();
+    bullet("projectile-plasma", 12, t.projPlasma, 5);
+    bullet("projectile-grenade", 16, t.projGrenade, 7);
+    bullet("projectile-pulse", 8, t.projPulse, 3);
+    bullet("projectile-fire", 16, t.projFire, 7);
+  }
 
-    // Pulse — 4px cyan circle on a 8x8 canvas
-    const pulse = this.make.graphics({ x: 0, y: 0 }, false);
-    pulse.fillStyle(0x00ffff, 1);
-    pulse.fillCircle(4, 4, 3);
-    pulse.generateTexture("projectile-pulse", 8, 8);
-    pulse.destroy();
+  /**
+   * Repaints the live, paused scene with the active theme without restarting
+   * the run: regenerates themed textures, swaps them on every live sprite,
+   * updates arena floor/pillars/glows and rebuilds the HUD.
+   */
+  private applyThemeLive(): void {
+    const t = theme();
+    this.cameras.main.setBackgroundColor(col(t.bg));
+    this.generatePlayerTexture();
+    this.generateEnemyTextures();
+    this.generateProjectileTextures();
 
-    // Fire — 8px orange circle on a 16x16 canvas
-    const fire = this.make.graphics({ x: 0, y: 0 }, false);
-    fire.fillStyle(0xff5500, 1);
-    fire.fillCircle(8, 8, 7);
-    fire.generateTexture("projectile-fire", 16, 16);
-    fire.destroy();
+    this.player.setTexture(texKey("player"));
+    this.playerGlow?.setFillStyle(col(t.playerGlow), 0.16);
+
+    const enemyColorFor = (key: string): string => {
+      if (key.includes("chaser")) return t.chaser;
+      if (key.includes("shooter")) return t.shooter;
+      return t.tank;
+    };
+    for (const child of this.enemies.getChildren() as Enemy[]) {
+      const key = child.texture.key;
+      if (key.includes("chaser")) child.setTexture(texKey("enemy-chaser"));
+      else if (key.includes("shooter")) child.setTexture(texKey("enemy-shooter"));
+      else if (key.includes("tank")) child.setTexture(texKey("enemy-tank"));
+      const c = col(enemyColorFor(key));
+      child.tintColor = c;
+      child.setTintMode(Phaser.TintModes.MULTIPLY);
+      child.setTint(c);
+      child.glow?.setFillStyle(c, 0.18);
+    }
+
+    for (const proj of this.projectiles.getChildren() as Phaser.Physics.Arcade.Image[]) {
+      const key = proj.texture?.key ?? "";
+      if (key.includes("projectile-plasma")) proj.setTexture(texKey("projectile-plasma"));
+      else if (key.includes("projectile-grenade")) proj.setTexture(texKey("projectile-grenade"));
+      else if (key.includes("projectile-pulse")) proj.setTexture(texKey("projectile-pulse"));
+      else if (key.includes("projectile-fire")) proj.setTexture(texKey("projectile-fire"));
+    }
+
+    const wallKey = texKey("wall");
+    const pillarKey = texKey("pillar");
+    this.obstacles?.getChildren().forEach((child) => {
+      const img = child as Phaser.GameObjects.Image;
+      const key = img.texture?.key ?? "";
+      if (key.includes("wall")) img.setTexture(wallKey);
+      else if (key.includes("pillar")) img.setTexture(pillarKey);
+    });
+
+    const glowColor = col(t.id === "comic" ? t.accent2 : t.grid);
+    for (const obj of this.children.list) {
+      if (obj.getData?.("themeGlow")) {
+        (obj as Phaser.GameObjects.Arc).setFillStyle(glowColor, 0.06);
+      }
+    }
+
+    this.drawBackgroundGrid();
+
+    // Rebuild the HUD with the new palette and re-bind its callbacks.
+    this.hud?.destroy();
+    this.hud = new HUD(this, {
+      onWeaponSlot: (index) => {
+        if (index !== this.player.activeWeaponIndex) {
+          this.player.switchWeapon();
+        }
+      },
+      onPauseRequested: () => this.togglePause(),
+      getHostiles: () =>
+        (this.enemies.getChildren() as Enemy[]).filter((e) => e.active).length,
+    });
+    this.hud.coins = this.runCoins;
+    this.refreshScreenFx();
+
+    if (this.pauseText) {
+      this.pauseText.setFontFamily(font("title"));
+      this.pauseText.setColor(t.accent);
+    }
   }
 
   private onProjectileHitEnemy(
@@ -758,6 +1055,7 @@ export class GameScene extends Phaser.Scene {
       this.shakeScreen(CAMERA.TANK_DEATH_SHAKE_MS, CAMERA.TANK_DEATH_SHAKE_INTENSITY);
     }
 
+    this.totalKills += 1;
     this.waveManager.onEnemyKilled(x, y);
     this.levelUpManager.onEnemyKilled();
 
@@ -794,7 +1092,7 @@ export class GameScene extends Phaser.Scene {
       this.runCoins += loot.coins;
 
       // Brief floating visual so the player can see they picked something up.
-      const coin = this.add.circle(x, y, 4, 0xffd700);
+      const coin = this.add.circle(x, y, 4, col(theme().coinDrop));
       this.tweens.add({
         targets: coin,
         y: y - 20,
@@ -818,6 +1116,10 @@ export class GameScene extends Phaser.Scene {
     if (this.runCoins > 0) {
       MetaProgress.addCoins(this.runCoins);
     }
+    MetaProgress.recordRun(
+      this.waveManager.waveNumber,
+      Math.max(0, Math.round((this.time.now - this.runStartedAt) / 1000)),
+    );
 
     // Let the battle music keep playing in the background on the game-over
     // screen — detach instead of destroying it. MenuScene's cross-fade will
@@ -833,6 +1135,8 @@ export class GameScene extends Phaser.Scene {
       waveReached: this.waveManager.waveNumber,
       levelReached: this.levelUpManager.level,
       weaponIds,
+      timeSec: Math.max(0, Math.round((this.time.now - this.runStartedAt) / 1000)),
+      kills: this.totalKills,
     });
   }
 
@@ -842,8 +1146,8 @@ export class GameScene extends Phaser.Scene {
     }
     const RADIUS = 40;
     const DAMAGE = 10;
-    const fx = this.add.circle(x, y, RADIUS, 0xff5522, 0.6);
-    fx.setStrokeStyle(2, 0xffaa00, 1);
+    const fx = this.add.circle(x, y, RADIUS, col(theme().explosion), 0.6);
+    fx.setStrokeStyle(2, col(theme().explosionRing), 1);
     this.tweens.add({
       targets: fx,
       radius: RADIUS * 1.2,
@@ -903,14 +1207,15 @@ export class GameScene extends Phaser.Scene {
 
       const { width, height } = this.scale;
 
+      const th = theme();
       // Semi-transparent backdrop to dim the scene while paused.
       const backdrop = this.add.rectangle(
         width / 2,
         height / 2,
         width,
         height,
-        0x000000,
-        0.55,
+        col(th.bg),
+        0.72,
       );
       backdrop.setScrollFactor(0);
       overlay.add(backdrop);
@@ -918,36 +1223,44 @@ export class GameScene extends Phaser.Scene {
       const pauseText = this.add
         .text(
           width / 2,
-          height / 2 + PAUSE.TEXT_Y_OFFSET,
+          height / 2 - Math.round(235 * (width / 1280)),
           "PAUSED\nESC or Resume to continue",
           {
-            fontFamily: "monospace",
+            fontFamily: font("title"),
             fontSize: PAUSE.TEXT_FONT_SIZE,
-            color: "#00ffff",
+            color: th.accent,
             align: "center",
           },
         )
         .setOrigin(0.5)
         .setScrollFactor(0);
       overlay.add(pauseText);
+      this.pauseText = pauseText;
 
       // Touch equivalent of ESC, clear of the centered settings panel.
       const resumeY = height - PAUSE.RESUME_BOTTOM_MARGIN;
       const resumeBg = this.add
-        .rectangle(width / 2, resumeY, PAUSE.RESUME_W, PAUSE.RESUME_H, 0x10102a, 0.95)
-        .setStrokeStyle(2, 0x00ffff, 1)
+        .rectangle(
+          width / 2,
+          resumeY,
+          PAUSE.RESUME_W,
+          PAUSE.RESUME_H,
+          col(th.surface),
+          0.95,
+        )
+        .setStrokeStyle(2, col(th.border), 1)
         .setScrollFactor(0)
-        .setDepth(PAUSE.DEPTH + 50)
+        .setDepth(PAUSE.DEPTH + 350)
         .setInteractive({ useHandCursor: true });
       const resumeText = this.add
         .text(width / 2, resumeY, "Resume", {
-          fontFamily: "monospace",
+          fontFamily: font("ui"),
           fontSize: "18px",
-          color: "#00ffff",
+          color: th.accent,
         })
         .setOrigin(0.5)
         .setScrollFactor(0)
-        .setDepth(PAUSE.DEPTH + 51);
+        .setDepth(PAUSE.DEPTH + 351);
       resumeBg.on("pointerdown", () => {
         this.togglePause();
       });
@@ -957,11 +1270,26 @@ export class GameScene extends Phaser.Scene {
 
       // Mount the settings panel — it lives inside the pause overlay's
       // visual hierarchy so it shares the depth/scale. ESC closes both.
-      if (!this.settingsPanel) {
-        this.settingsPanel = new SettingsPanel(this, this.audio);
-      }
-      this.settingsPanel.show();
+      this.showSettingsPanel();
     }
+  }
+
+  /**
+   * Lazily builds and shows the settings panel. After a theme switch the
+   * panel is rebuilt with the new theme and re-opened, while the paused scene
+   * behind it is repainted live.
+   */
+  private showSettingsPanel(): void {
+    if (!this.settingsPanel) {
+      this.settingsPanel = new SettingsPanel(this, this.audio, {
+        onThemeChange: () => {
+          this.applyThemeLive();
+          this.settingsPanel = null;
+          this.showSettingsPanel();
+        },
+      });
+    }
+    this.settingsPanel.show();
   }
 
   update(time: number, delta: number): void {

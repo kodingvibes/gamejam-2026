@@ -1,6 +1,7 @@
 import Phaser from "phaser";
 import { Weapon } from "./Weapon";
 import { Enemy } from "../entities/Enemy";
+import { col, texKey, theme } from "../core/Theme";
 
 const ZONE_RADIUS = 40;
 const ZONE_DURATION_MS = 2000;
@@ -15,7 +16,7 @@ export class Flamethrower extends Weapon {
   private readonly projectileSpeed: number = 300;
 
   constructor() {
-    super("Flamethrower", 12, 800, 250);
+    super("Lanzallamas", 12, 800, 250);
   }
 
   public fire(scene: Phaser.Scene, x: number, y: number, angle: number): void {
@@ -23,7 +24,7 @@ export class Flamethrower extends Weapon {
       projectiles: Phaser.Physics.Arcade.Group;
     }).projectiles;
 
-    const proj = projectiles.get(x, y, "projectile-fire") as
+    const proj = projectiles.get(x, y, texKey("projectile-fire")) as
       | Phaser.Physics.Arcade.Image
       | undefined;
 
@@ -33,7 +34,7 @@ export class Flamethrower extends Weapon {
 
     proj.setActive(true);
     proj.setVisible(true);
-    proj.setTexture("projectile-fire");
+    proj.setTexture(texKey("projectile-fire"));
     proj.setPosition(x, y);
     proj.setData("damage", TICK_DAMAGE);
     proj.setData("source", "weapon");
@@ -50,7 +51,7 @@ export class Flamethrower extends Weapon {
     body.setCollideWorldBounds(true);
 
     // Orange fire trail.
-    const trail = scene.add.circle(x, y, 6, 0xff5500, 0.5);
+    const trail = scene.add.circle(x, y, 6, col(theme().projFire), 0.5);
     scene.tweens.add({
       targets: trail,
       alpha: 0,
@@ -73,8 +74,8 @@ export class Flamethrower extends Weapon {
     ex: number,
     ey: number,
   ): void {
-    const fx = scene.add.circle(ex, ey, ZONE_RADIUS, 0xff5522, 0.45);
-    fx.setStrokeStyle(2, 0xffaa00, 0.85);
+    const fx = scene.add.circle(ex, ey, ZONE_RADIUS, col(theme().explosion), 0.45);
+    fx.setStrokeStyle(2, col(theme().explosionRing), 0.85);
 
     // Pulsing tween
     scene.tweens.add({

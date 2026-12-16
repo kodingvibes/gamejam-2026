@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import { ENEMY } from "../core/Constants";
+import { col, texKey, theme } from "../core/Theme";
 import { Enemy } from "./Enemy";
 
 /**
@@ -14,11 +15,11 @@ export class TankEnemy extends Enemy {
       scene,
       x,
       y,
-      "enemy-tank",
+      texKey("enemy-tank"),
       ENEMY.TANK.hp,
       ENEMY.TANK.speed,
       ENEMY.TANK.damage,
-      ENEMY.TANK.tint,
+      col(theme().tank),
     );
 
     const body = this.body as Phaser.Physics.Arcade.Body;
@@ -59,11 +60,12 @@ export class TankEnemy extends Enemy {
     const left = -width / 2;
 
     this.hpBar.clear();
-    this.hpBar.fillStyle(0x070b18, 0.85);
+    const t = theme();
+    this.hpBar.fillStyle(col(t.xpBg), 0.85);
     this.hpBar.fillRect(left, 0, width, height);
-    this.hpBar.fillStyle(ENEMY.TANK.tint, 1);
+    this.hpBar.fillStyle(col(t.tank), 1);
     this.hpBar.fillRect(left, 0, width * pct, height);
-    this.hpBar.lineStyle(1, 0xeaf6ff, 0.45);
+    this.hpBar.lineStyle(1, col(t.text), 0.45);
     this.hpBar.strokeRect(left, 0, width, height);
     this.hpBar.setPosition(this.x, this.y - ENEMY.TANK_HP_BAR_Y_OFFSET);
     this.hpBar.setVisible(true);

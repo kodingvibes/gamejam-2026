@@ -2,6 +2,7 @@ import Phaser from "phaser";
 import type { Enemy } from "../entities/Enemy";
 import type { Player } from "../entities/Player";
 import { COLOR, FX } from "../core/Constants";
+import { col, theme } from "../core/Theme";
 
 /**
  * Owns short-lived combat particles and hit flashes. Every decorative object
@@ -83,7 +84,7 @@ export class CombatVfx {
       this.particle(
         originX,
         originY,
-        COLOR.CYAN_HEX,
+        col(theme().projPulse),
         FX.MUZZLE_PARTICLE_SPEED,
         FX.MUZZLE_LIFETIME_MS,
         angle + spread,

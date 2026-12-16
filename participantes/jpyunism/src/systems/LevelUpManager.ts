@@ -138,36 +138,36 @@ export class LevelUpManager {
     this.powerUpPool = [
       {
         id: "speed-boost",
-        name: "Overclock",
-        description: `+${Math.round(LEVEL_UP.SPEED_BOOST_PCT * 100)}% move speed (${Math.round(LEVEL_UP.TIMED_DURATION_MS / 1000)}s)`,
+        name: "Sobrecarga",
+        description: `+${Math.round(LEVEL_UP.SPEED_BOOST_PCT * 100)}% velocidad de movimiento (${Math.round(LEVEL_UP.TIMED_DURATION_MS / 1000)}s)`,
         duration: LEVEL_UP.TIMED_DURATION_MS,
         apply: () => undefined,
       },
       {
         id: "damage-boost",
-        name: "Damage Amp",
-        description: `+${Math.round(LEVEL_UP.DAMAGE_BOOST_PCT * 100)}% damage to all weapons (${Math.round(LEVEL_UP.TIMED_DURATION_MS / 1000)}s)`,
+        name: "Amplificador de Daño",
+        description: `+${Math.round(LEVEL_UP.DAMAGE_BOOST_PCT * 100)}% daño a todas las armas (${Math.round(LEVEL_UP.TIMED_DURATION_MS / 1000)}s)`,
         duration: LEVEL_UP.TIMED_DURATION_MS,
         apply: () => undefined,
       },
       {
         id: "cadence-boost",
-        name: "Cadence Boost",
-        description: `+${Math.round(LEVEL_UP.CADENCE_BOOST_PCT * 100)}% fire rate (${Math.round(LEVEL_UP.TIMED_DURATION_MS / 1000)}s)`,
+        name: "Cadencia Veloz",
+        description: `+${Math.round(LEVEL_UP.CADENCE_BOOST_PCT * 100)}% cadencia de disparo (${Math.round(LEVEL_UP.TIMED_DURATION_MS / 1000)}s)`,
         duration: LEVEL_UP.TIMED_DURATION_MS,
         apply: () => undefined,
       },
       {
         id: "shield-boost",
-        name: "Shield Surge",
-        description: `+${LEVEL_UP.SHIELD_SURGE_AMOUNT} max shield (filled) for ${Math.round(LEVEL_UP.TIMED_DURATION_MS / 1000)}s`,
+        name: "Escudo Surge",
+        description: `+${LEVEL_UP.SHIELD_SURGE_AMOUNT} escudo máximo (lleno) por ${Math.round(LEVEL_UP.TIMED_DURATION_MS / 1000)}s`,
         duration: LEVEL_UP.TIMED_DURATION_MS,
         apply: () => undefined,
       },
       {
         id: "bouncing-shots",
-        name: "Bouncing Rounds",
-        description: "Projectiles bounce once on enemy hit",
+        name: "Rebote",
+        description: "Los proyectiles rebotan una vez al impactar",
         duration: -1,
         apply: (player) => {
           player.bouncingShots = true;
@@ -175,8 +175,8 @@ export class LevelUpManager {
       },
       {
         id: "triple-shot",
-        name: "Triple Shot",
-        description: `Fire 3 projectiles in spread (${Math.round(LEVEL_UP.SHORT_DURATION_MS / 1000)}s)`,
+        name: "Triple Disparo",
+        description: `Dispara 3 proyectiles en abanico (${Math.round(LEVEL_UP.SHORT_DURATION_MS / 1000)}s)`,
         duration: LEVEL_UP.SHORT_DURATION_MS,
         apply: (_player, scene) => {
           scene.data.set("triple-shot-active", true);
@@ -187,8 +187,8 @@ export class LevelUpManager {
       },
       {
         id: "temp-shield",
-        name: "Temp Shield",
-        description: "Absorbs 1 hit, then breaks",
+        name: "Escudo Temporal",
+        description: "Absorbe 1 impacto y se rompe",
         duration: LEVEL_UP.TIMED_DURATION_MS,
         apply: (player) => {
           player.tempShieldActive = true;
@@ -199,8 +199,8 @@ export class LevelUpManager {
       },
       {
         id: "explosion-on-kill",
-        name: "Chain Reaction",
-        description: `Enemies explode on death (${LEVEL_UP.EXPLOSION_RADIUS}px, ${LEVEL_UP.EXPLOSION_DAMAGE} dmg)`,
+        name: "Explosión en Cadena",
+        description: `Los enemigos explotan al morir (${LEVEL_UP.EXPLOSION_RADIUS}px, ${LEVEL_UP.EXPLOSION_DAMAGE} de daño)`,
         duration: LEVEL_UP.TIMED_DURATION_MS,
         apply: (_player, scene) => {
           scene.data.set("explosion-on-kill-active", true);
@@ -211,8 +211,8 @@ export class LevelUpManager {
       },
       {
         id: "piercing-shots",
-        name: "Piercing Rounds",
-        description: `Bullets pass through enemies (${Math.round(LEVEL_UP.SHORT_DURATION_MS / 1000)}s)`,
+        name: "Balas Perforantes",
+        description: `Las balas atraviesan enemigos (${Math.round(LEVEL_UP.SHORT_DURATION_MS / 1000)}s)`,
         duration: LEVEL_UP.SHORT_DURATION_MS,
         apply: (_player, scene) => {
           scene.data.set("piercing-shots-active", true);

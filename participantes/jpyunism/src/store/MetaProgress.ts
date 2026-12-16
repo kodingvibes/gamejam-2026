@@ -9,6 +9,12 @@ export interface MetaData {
     regen: number; // 0-3
     cadence: number; // 0-5
   };
+  /** Best wave ever reached (menu "mejor racha" footer); optional for old saves. */
+  bestWave?: number;
+  /** Longest run in seconds; optional for old saves. */
+  bestTimeSec?: number;
+  /** Total runs played; optional for old saves. */
+  runsPlayed?: number;
 }
 
 const STORAGE_KEY = "neon-drift:meta";
@@ -52,6 +58,15 @@ export class MetaProgress {
     }
     const data = MetaProgress.load();
     data.coins += amount;
+    MetaProgress.save(data);
+  }
+
+  /** Records a finished run for the menu's "mejor racha" footer stats. */
+  public static recordRun(waveReached: number, timeSec: number): void {
+    const data = MetaProgress.load();
+    data.runsPlayed = (data.runsPlayed ?? 0) + 1;
+    data.bestWave = Math.max(data.bestWave ?? 0, Math.max(1, Math.floor(waveReached)));
+    data.bestTimeSec = Math.max(data.bestTimeSec ?? 0, Math.max(0, Math.floor(timeSec)));
     MetaProgress.save(data);
   }
 
@@ -123,6 +138,9 @@ function cloneMeta(src: MetaData): MetaData {
   return {
     coins: src.coins,
     upgrades: { ...src.upgrades },
+    bestWave: src.bestWave ?? 1,
+    bestTimeSec: src.bestTimeSec ?? 0,
+    runsPlayed: src.runsPlayed ?? 0,
   };
 }
 
@@ -130,6 +148,15 @@ function mergeWithDefaults(parsed: Partial<MetaData>): MetaData {
   const merged: MetaData = cloneMeta(DEFAULT_META);
   if (typeof parsed.coins === "number" && Number.isFinite(parsed.coins)) {
     merged.coins = Math.max(0, Math.floor(parsed.coins));
+  }
+  if (typeof parsed.bestWave === "number" && Number.isFinite(parsed.bestWave)) {
+    merged.bestWave = Math.max(1, Math.floor(parsed.bestWave));
+  }
+  if (typeof parsed.bestTimeSec === "number" && Number.isFinite(parsed.bestTimeSec)) {
+    merged.bestTimeSec = Math.max(0, Math.floor(parsed.bestTimeSec));
+  }
+  if (typeof parsed.runsPlayed === "number" && Number.isFinite(parsed.runsPlayed)) {
+    merged.runsPlayed = Math.max(0, Math.floor(parsed.runsPlayed));
   }
   if (parsed.upgrades && typeof parsed.upgrades === "object") {
     const u = parsed.upgrades;

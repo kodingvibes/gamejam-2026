@@ -5,6 +5,7 @@ import { playWeaponSfx } from "../audio/WeaponSfx";
 import { resolveAim, resolveMovement, type Vec2 } from "../core/InputVector";
 import { computePowerUpStats, type PowerUpBaseStats } from "../systems/PowerUpStacking";
 import type { PowerUpOption } from "../systems/LevelUpManager";
+import { texKey } from "../core/Theme";
 
 export interface MovementKeys {
   up: boolean;
@@ -36,7 +37,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   private powerUpBaseStats: PowerUpBaseStats | null = null;
 
   constructor(scene: Phaser.Scene, x: number, y: number) {
-    super(scene, x, y, "player");
+    super(scene, x, y, texKey("player"));
 
     scene.add.existing(this);
     scene.physics.add.existing(this);

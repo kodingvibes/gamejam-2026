@@ -29,6 +29,7 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite {
    * destroys it when `isAlive` flips false.
    */
   public glow: Phaser.GameObjects.Arc | null = null;
+  public tintColor!: number;
 
   constructor(
     scene: Phaser.Scene,
@@ -38,9 +39,10 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite {
     hp: number,
     speed: number,
     damage: number,
-    public readonly tintColor: number,
+    tintColor: number,
   ) {
     super(scene, x, y, texture);
+    this.tintColor = tintColor;
 
     this.maxHp = hp;
     this.hp = hp;

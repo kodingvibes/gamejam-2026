@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import { ENEMY } from "../core/Constants";
+import { col, texKey, theme } from "../core/Theme";
 import { Enemy } from "./Enemy";
 
 /**
@@ -11,11 +12,11 @@ export class ChaserEnemy extends Enemy {
       scene,
       x,
       y,
-      "enemy-chaser",
+      texKey("enemy-chaser"),
       ENEMY.CHASER.hp,
       ENEMY.CHASER.speed,
       ENEMY.CHASER.damage,
-      ENEMY.CHASER.tint,
+      col(theme().chaser),
     );
   }
 

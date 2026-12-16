@@ -2,28 +2,30 @@ import Phaser from "phaser";
 import { AudioManager } from "../audio/AudioManager";
 import { AudioSettings } from "../store/AudioSettings";
 import { scaleFactor, scaledFont } from "../core/layout";
-import { VISUAL_HEX, VISUAL_TOKENS } from "./VisualTokens";
 import { SETTINGS } from "../core/Constants";
 import { loadSettings, saveSettings } from "../systems/SettingsStore";
+import {
+  THEMES,
+  ThemeId,
+  ThemeSettings,
+  col,
+  font,
+  theme,
+} from "../core/Theme";
+import { hexToCss } from "./VisualTokens";
 
 /**
  * Reusable settings overlay for `MenuScene` and the `GameScene` pause overlay.
  *
- * Renders a dark, cyan-stroked panel containing:
+ * Renders a themed panel containing:
  *   - A horizontal volume slider (step 0.05, range 0–1) with a draggable
  *     knob and a live percentage label.
  *   - A mute toggle button that flips the global SoundManager mute.
+ *   - A screen shake toggle (persisted in `neon-drift:settings`).
+ *   - A visual theme selector (Synthwave / Neon Noir / Comic Juice).
  *
- * DRAG → `audio.setVolume(v, false)` for live volume updates (no tween, no
- * persistence). Persistence is debounced 100 ms via the panel's own timer
- * so dragging the knob at 60 fps doesn't thrash localStorage.
- *
- * MUTE → `audio.setMuted(b)` and an immediate `AudioSettings.save()` (the
- * boolean toggle is cheap to write every time).
- *
- * The panel does NOT register an ESC listener of its own — caller-supplied
- * `onClose` is invoked when the consumer closes the panel (typical flow:
- * scene owns the ESC handler and calls `panel.hide()`).
+ * The panel does NOT register an ESC listener of its own — the scene owns the
+ * ESC handler and calls `panel.hide()`.
  *
  * Lifecycle:
  *   - `show()`   — adds the container to the scene display list
@@ -31,42 +33,28 @@ import { loadSettings, saveSettings } from "../systems/SettingsStore";
  *   - `destroy()` — same as `hide()` but also releases the debounce timer
  */
 
-const PANEL_BG_COLOR = VISUAL_HEX.panel;
-const PANEL_BG_ALPHA = 0.95;
-const PANEL_STROKE_COLOR = VISUAL_HEX.cyan;
-
 const SLIDER_PADDING_X = 40;
 const SLIDER_TRACK_HEIGHT = 6;
 const SLIDER_KNOB_RADIUS = 10;
-const SLIDER_Y = 24;
 const SLIDER_STEP = 0.05;
 const SLIDER_SAVE_DEBOUNCE_MS = 100;
 
-const MUTE_BTN_WIDTH = 120;
-const MUTE_BTN_HEIGHT = 36;
-const MUTE_BTN_Y = 80;
-
-const SAVE_DEBOUNCE_MS_DEFAULT = 100;
-
-const VOLUME_LABEL_COLOR = "#00ffff";
-const VALUE_LABEL_COLOR = "#ffffff";
-const TITLE_COLOR = "#00ffff";
-const MUTE_LABEL_COLOR = "#ffffff";
+const PANEL_WIDTH_BASE = 400;
+const PANEL_HEIGHT_BASE = 400;
 
 export interface SettingsPanelOptions {
   x?: number;
   y?: number;
-  /**
-   * Smaller version for the GameScene pause overlay (won't share a visual
-   * background with the PAUSED text). Defaults to `false`.
-   */
   compact?: boolean;
+  /** Called after a new visual theme has been saved. */
+  onThemeChange?: (id: ThemeId) => void;
 }
 
 export class SettingsPanel {
   private scene: Phaser.Scene;
   private audio: AudioManager;
   private container: Phaser.GameObjects.Container | null = null;
+  private onThemeChange?: (id: ThemeId) => void;
 
   // Slider geometry — captured at construction so the drag handler can
   // compute ratios without re-querying positions.
@@ -89,10 +77,11 @@ export class SettingsPanel {
   constructor(
     scene: Phaser.Scene,
     audio: AudioManager,
-    _opts?: SettingsPanelOptions,
+    opts?: SettingsPanelOptions,
   ) {
     this.scene = scene;
     this.audio = audio;
+    this.onThemeChange = opts?.onThemeChange;
   }
 
   /**
@@ -104,63 +93,94 @@ export class SettingsPanel {
       return;
     }
 
+    const t = theme();
     const { width, height } = this.scene.scale;
     const s = scaleFactor(width);
     const x = width / 2;
     const y = height / 2;
 
-    const PANEL_WIDTH = Math.round(SETTINGS.PANEL_W * s);
-    const PANEL_HEIGHT = Math.round(SETTINGS.PANEL_H * s);
+    const PANEL_WIDTH = Math.round(PANEL_WIDTH_BASE * s);
+    const PANEL_HEIGHT = Math.round(PANEL_HEIGHT_BASE * s);
+    const top = -PANEL_HEIGHT / 2;
 
     const container = this.scene.add.container(x, y);
     container.setDepth(2100);
     container.setScrollFactor(0);
 
-    // Background.
+    // Dimmed backdrop: focuses the panel and swallows clicks on widgets behind.
+    const backdrop = this.scene.add.rectangle(
+      0,
+      0,
+      width * 3,
+      height * 3,
+      col(t.bg),
+      0.72,
+    );
+    backdrop.setInteractive();
+    container.add(backdrop);
+
+    // Panel background.
     const bg = this.scene.add.rectangle(
       0,
       0,
       PANEL_WIDTH,
       PANEL_HEIGHT,
-      PANEL_BG_COLOR,
-      PANEL_BG_ALPHA,
+      col(t.panel),
+      t.panelAlpha,
     );
-    bg.setStrokeStyle(2, PANEL_STROKE_COLOR, 1);
+    bg.setStrokeStyle(t.panelStyle === "comic" ? 5 : 2, col(t.border), 1);
     container.add(bg);
 
     // Title.
-    const title = this.scene.add.text(0, -PANEL_HEIGHT / 2 + Math.round(28 * s), "SETTINGS", {
-      fontFamily: VISUAL_TOKENS.fontMono,
-      fontSize: scaledFont(18, s),
-      color: TITLE_COLOR,
+    const title = this.scene.add.text(0, top + Math.round(26 * s), "SETTINGS", {
+      fontFamily: font("title"),
+      fontSize: scaledFont(20, s),
+      color: t.accent,
+      stroke: t.titleStroke ?? undefined,
+      strokeThickness: t.titleStroke ? Math.max(2, Math.round(3 * s)) : 0,
     });
     title.setOrigin(0.5);
     container.add(title);
+
+    // Hint near the title.
+    const hint = this.scene.add.text(
+      0,
+      top + Math.round(50 * s),
+      `T toggles shake  ·  ESC to close`,
+      {
+        fontFamily: font("ui"),
+        fontSize: scaledFont(11, s),
+        color: t.dim,
+      },
+    );
+    hint.setOrigin(0.5);
+    container.add(hint);
 
     // ---------- Slider ----------
     const trackXStart = -PANEL_WIDTH / 2 + Math.round(SLIDER_PADDING_X * s);
     this.trackX = trackXStart;
     this.trackWidth = PANEL_WIDTH - Math.round(SLIDER_PADDING_X * s) * 2;
+    const sliderY = top + Math.round(112 * s);
 
     const trackBg = this.scene.add.rectangle(
       0,
-      Math.round(SLIDER_Y * s),
+      sliderY,
       this.trackWidth,
       Math.round(SLIDER_TRACK_HEIGHT * s),
-      0x222244,
+      col(t.xpBg),
       1,
     );
-    trackBg.setStrokeStyle(1, 0x446688, 1);
+    trackBg.setStrokeStyle(1, col(t.border), 0.35);
     container.add(trackBg);
 
     const initialVol = this.audio.getTargetVolume();
     const fillW = Math.round(this.trackWidth * initialVol);
     const trackFill = this.scene.add.rectangle(
       trackXStart + fillW / 2,
-      Math.round(SLIDER_Y * s),
+      sliderY,
       Math.max(1, fillW),
       Math.round(SLIDER_TRACK_HEIGHT * s),
-      0x00ffff,
+      col(t.accent),
       1,
     );
     container.add(trackFill);
@@ -168,49 +188,46 @@ export class SettingsPanel {
 
     const knob = this.scene.add.circle(
       trackXStart + fillW,
-      Math.round(SLIDER_Y * s),
+      sliderY,
       Math.round(SLIDER_KNOB_RADIUS * s),
-      0xffffff,
+      col(t.text),
       1,
     );
-    knob.setStrokeStyle(2, 0x00ffff, 1);
+    knob.setStrokeStyle(2, col(t.accent), 1);
     knob.setInteractive({ useHandCursor: true, draggable: false });
     container.add(knob);
     this.knob = knob;
 
-    // "VOLUME" label, left of the track.
     const volumeLabel = this.scene.add.text(
       trackXStart,
-      Math.round(SLIDER_Y * s) - Math.round(26 * s),
+      sliderY - Math.round(24 * s),
       "VOLUME",
       {
-        fontFamily: VISUAL_TOKENS.fontMono,
+        fontFamily: font("ui"),
         fontSize: scaledFont(12, s),
-        color: VOLUME_LABEL_COLOR,
+        color: t.muted,
       },
     );
     volumeLabel.setOrigin(0, 0.5);
     container.add(volumeLabel);
 
-    // Live percentage label, right of the track.
     const valueLabel = this.scene.add.text(
       PANEL_WIDTH / 2 - Math.round(SLIDER_PADDING_X * s),
-      Math.round(SLIDER_Y * s) - Math.round(26 * s),
+      sliderY - Math.round(24 * s),
       `${Math.round(initialVol * 100)}%`,
       {
-        fontFamily: VISUAL_TOKENS.fontMono,
+        fontFamily: font("ui"),
         fontSize: scaledFont(12, s),
-        color: VALUE_LABEL_COLOR,
+        color: t.text,
       },
     );
     valueLabel.setOrigin(1, 0.5);
     container.add(valueLabel);
     this.valueLabel = valueLabel;
 
-    // Make the entire track + knob area interactive for drag.
     const sliderHit = this.scene.add.rectangle(
       0,
-      Math.round(SLIDER_Y * s),
+      sliderY,
       this.trackWidth,
       Math.round(SLIDER_KNOB_RADIUS * s) * 2,
       0xffffff,
@@ -228,22 +245,23 @@ export class SettingsPanel {
     });
 
     // ---------- Mute toggle ----------
+    const muteY = top + Math.round(156 * s);
     const muteBtn = this.scene.add.rectangle(
       0,
-      Math.round(MUTE_BTN_Y * s),
-      Math.round(MUTE_BTN_WIDTH * s),
-      Math.round(MUTE_BTN_HEIGHT * s),
-      0x1a1a3a,
+      muteY,
+      Math.round(SETTINGS.MUTE_BTN_W * s),
+      Math.round(SETTINGS.MUTE_BTN_H * s),
+      col(t.surface),
       1,
     );
-    muteBtn.setStrokeStyle(2, PANEL_STROKE_COLOR, 1);
+    muteBtn.setStrokeStyle(2, col(t.border), 1);
     muteBtn.setInteractive({ useHandCursor: true });
     container.add(muteBtn);
 
-    const muteLabel = this.scene.add.text(0, Math.round(MUTE_BTN_Y * s), "[ MUTE ]", {
-      fontFamily: VISUAL_TOKENS.fontMono,
+    const muteLabel = this.scene.add.text(0, muteY, "[ MUTE ]", {
+      fontFamily: font("ui"),
       fontSize: scaledFont(14, s),
-      color: MUTE_LABEL_COLOR,
+      color: t.text,
     });
     muteLabel.setOrigin(0.5);
     container.add(muteLabel);
@@ -251,40 +269,33 @@ export class SettingsPanel {
 
     this.refreshMuteLabel();
 
-    muteBtn.on("pointerdown", () => {
+    const toggleMute = (): void => {
       const next = !this.scene.sound.mute;
       this.audio.setMuted(next);
       this.refreshMuteLabel();
-    });
-    muteLabel.on("pointerdown", () => {
-      const next = !this.scene.sound.mute;
-      this.audio.setMuted(next);
-      this.refreshMuteLabel();
-    });
+    };
+    muteBtn.on("pointerdown", toggleMute);
+    muteLabel.on("pointerdown", toggleMute);
 
     // ---------- Screen shake toggle ----------
+    const shakeY = top + Math.round(198 * s);
     const shakeBtn = this.scene.add.rectangle(
       0,
-      Math.round(SETTINGS.SHAKE_BTN_Y * s),
+      shakeY,
       Math.round(SETTINGS.SHAKE_BTN_W * s),
       Math.round(SETTINGS.SHAKE_BTN_H * s),
-      0x1a1a3a,
+      col(t.surface),
       1,
     );
-    shakeBtn.setStrokeStyle(2, PANEL_STROKE_COLOR, 1);
+    shakeBtn.setStrokeStyle(2, col(t.border), 1);
     shakeBtn.setInteractive({ useHandCursor: true });
     container.add(shakeBtn);
 
-    const shakeLabel = this.scene.add.text(
-      0,
-      Math.round(SETTINGS.SHAKE_BTN_Y * s),
-      "",
-      {
-        fontFamily: VISUAL_TOKENS.fontMono,
-        fontSize: scaledFont(12, s),
-        color: "#ffffff",
-      },
-    );
+    const shakeLabel = this.scene.add.text(0, shakeY, "", {
+      fontFamily: font("ui"),
+      fontSize: scaledFont(12, s),
+      color: t.text,
+    });
     shakeLabel.setOrigin(0.5);
     shakeLabel.setInteractive({ useHandCursor: true });
     container.add(shakeLabel);
@@ -304,19 +315,82 @@ export class SettingsPanel {
       this.keydownShakeHandler,
     );
 
-    // ---------- Hint ----------
-    const hint = this.scene.add.text(
-      0,
-      -PANEL_HEIGHT / 2 + Math.round(54 * s),
-      "T toggles shake  ·  ESC to close",
-      {
-        fontFamily: VISUAL_TOKENS.fontMono,
+    // ---------- Visual theme selector ----------
+    const themeLabel = this.scene.add.text(0, top + Math.round(238 * s), "VISUAL THEME", {
+      fontFamily: font("ui"),
+      fontSize: scaledFont(12, s),
+      color: t.muted,
+      letterSpacing: 2,
+    });
+    themeLabel.setOrigin(0.5);
+    container.add(themeLabel);
+
+    const btnGap = Math.round(8 * s);
+    const btnW = Math.floor(
+      (this.trackWidth - btnGap * (THEMES.length - 1)) / THEMES.length,
+    );
+    const btnH = Math.round(46 * s);
+    const themeRowY = top + Math.round(282 * s);
+
+    THEMES.forEach((def, i) => {
+      const bx = trackXStart + btnW / 2 + i * (btnW + btnGap);
+      const isActive = def.id === t.id;
+      const btn = this.scene.add.rectangle(
+        bx,
+        themeRowY,
+        btnW,
+        btnH,
+        col(isActive ? def.accent : def.surface),
+        1,
+      );
+      btn.setStrokeStyle(2, col(isActive ? def.accent : def.border), isActive ? 1 : 0.7);
+      btn.setInteractive({ useHandCursor: true });
+      container.add(btn);
+
+      const label = this.scene.add.text(bx, themeRowY - Math.round(6 * s), def.name, {
+        fontFamily: font("ui"),
         fontSize: scaledFont(11, s),
-        color: "#888888",
+        color: isActive ? def.inverse : def.text,
+        align: "center",
+        wordWrap: { width: btnW - Math.round(8 * s) },
+      });
+      label.setOrigin(0.5);
+      container.add(label);
+
+      const swatchColors = [def.accent, def.accent2, def.accent3];
+      swatchColors.forEach((c, k) => {
+        const dot = this.scene.add.circle(
+          bx + (k - 1) * Math.round(11 * s),
+          themeRowY + Math.round(11 * s),
+          Math.max(2, Math.round(3.2 * s)),
+          col(c),
+          1,
+        );
+        dot.setStrokeStyle(1, col(def.id === "comic" ? "#0b0518" : def.panel), 1);
+        container.add(dot);
+      });
+
+      const pick = (): void => {
+        ThemeSettings.set(def.id);
+        this.hide();
+        this.onThemeChange?.(def.id);
+      };
+      btn.on("pointerdown", pick);
+      label.on("pointerdown", pick);
+    });
+
+    const bottomHint = this.scene.add.text(
+      0,
+      PANEL_HEIGHT / 2 - Math.round(20 * s),
+      "Press ESC to close",
+      {
+        fontFamily: font("body"),
+        fontSize: scaledFont(11, s),
+        color: t.dim,
       },
     );
-    hint.setOrigin(0.5);
-    container.add(hint);
+    bottomHint.setOrigin(0.5);
+    container.add(bottomHint);
 
     this.container = container;
   }
@@ -341,17 +415,10 @@ export class SettingsPanel {
     this.container = null;
   }
 
-  /**
-   * Alias for `hide()` — useful when the caller wants a stable teardown
-   * point regardless of "show state" semantics.
-   */
   public destroy(): void {
     this.hide();
   }
 
-  /**
-   * Whether the panel is currently mounted.
-   */
   public isVisible(): boolean {
     return this.container !== null;
   }
@@ -424,7 +491,10 @@ export class SettingsPanel {
 
     const fillCx = this.trackX + fillW / 2;
     this.trackFill.setPosition(fillCx, this.trackFill.y);
-    this.trackFill.setSize(Math.max(1, fillW), Math.round(SLIDER_TRACK_HEIGHT * scaleFactor(this.scene.scale.width)));
+    this.trackFill.setSize(
+      Math.max(1, fillW),
+      Math.round(SLIDER_TRACK_HEIGHT * scaleFactor(this.scene.scale.width)),
+    );
 
     if (this.valueLabel) {
       this.valueLabel.setText(`${Math.round(volume * 100)}%`);
@@ -470,5 +540,7 @@ export class SettingsPanel {
   }
 }
 
-// Silence the unused-parameter lint on the alias.
-void SAVE_DEBOUNCE_MS_DEFAULT;
+// Re-exported helper kept for callers that build theme-colored text labels.
+export function themeHexToCss(hex: string): string {
+  return hexToCss(col(hex));
+}
