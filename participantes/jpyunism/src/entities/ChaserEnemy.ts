@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import { ENEMY } from "../core/Constants";
+import { col, texKey, theme } from "../core/Theme";
 import { Enemy } from "./Enemy";
 
 /**
@@ -11,16 +12,16 @@ export class ChaserEnemy extends Enemy {
       scene,
       x,
       y,
-      "enemy-chaser",
+      texKey("enemy-chaser"),
       ENEMY.CHASER.hp,
       ENEMY.CHASER.speed,
       ENEMY.CHASER.damage,
-      ENEMY.CHASER.tint,
+      col(theme().chaser),
     );
   }
 
   public update(
-    _time: number,
+    time: number,
     _delta: number,
     playerX: number,
     playerY: number,
@@ -29,7 +30,7 @@ export class ChaserEnemy extends Enemy {
       return;
     }
 
-    this.scene.physics.moveTo(this, playerX, playerY, this.speed);
+    this.scene.physics.moveTo(this, playerX, playerY, this.getMoveSpeed(time));
 
     const body = this.body as Phaser.Physics.Arcade.Body;
     if (body.velocity.x !== 0 || body.velocity.y !== 0) {

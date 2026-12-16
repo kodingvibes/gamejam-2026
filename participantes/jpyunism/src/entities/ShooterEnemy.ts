@@ -1,6 +1,13 @@
 import Phaser from "phaser";
-import { ENEMY } from "../core/Constants";
+import { ENEMY, LOS } from "../core/Constants";
+import { col, texKey, theme } from "../core/Theme";
+import {
+  computeBlockedStrafeVelocity,
+  hasLineOfSight,
+  type Aabb,
+} from "../systems/LineOfSight";
 import { Enemy } from "./Enemy";
+import { computeBurstAngles } from "./EliteModifier";
 import { ShooterAttack } from "./ShooterAttack";
 
 /**
@@ -14,17 +21,18 @@ export class ShooterEnemy extends Enemy {
 
   private readonly attack = new ShooterAttack();
   private readonly chargeFx: Phaser.GameObjects.Graphics;
+  private strafeSign: 1 | -1 = 1;
 
   constructor(scene: Phaser.Scene, x: number, y: number) {
     super(
       scene,
       x,
       y,
-      "enemy-shooter",
+      texKey("enemy-shooter"),
       ENEMY.SHOOTER.hp,
       ENEMY.SHOOTER.speed,
       ENEMY.SHOOTER.damage,
-      ENEMY.SHOOTER.tint,
+      col(theme().shooter),
     );
 
     this.chargeFx = scene.add.graphics();
@@ -49,11 +57,42 @@ export class ShooterEnemy extends Enemy {
     const dy = playerY - this.y;
     const distance = Math.sqrt(dx * dx + dy * dy);
     const body = this.body as Phaser.Physics.Arcade.Body;
+    const pillarAabbs =
+      (this.scene.data.get("pillarAabbs") as Aabb[] | undefined) ?? [];
+    const clearSight = hasLineOfSight(
+      this.x,
+      this.y,
+      playerX,
+      playerY,
+      pillarAabbs,
+      LOS.PROJECTILE_MARGIN_PX,
+    );
 
+    if (!clearSight) {
+      this.attack.cancel();
+      this.chargeFx.clear();
+      if (!body.blocked.none) {
+        this.strafeSign = this.strafeSign === 1 ? -1 : 1;
+      }
+      const strafe = computeBlockedStrafeVelocity(
+        this.x,
+        this.y,
+        playerX,
+        playerY,
+        this.getMoveSpeed(time),
+        this.strafeSign,
+        this.preferredDistance,
+      );
+      body.setVelocity(strafe.vx, strafe.vy);
+      this.rotation = Math.atan2(dy, dx);
+      return;
+    }
+
+    const moveSpeed = this.getMoveSpeed(time);
     if (distance < this.preferredDistance - 20) {
-      this.scene.physics.moveTo(this, this.x - dx, this.y - dy, this.speed);
+      this.scene.physics.moveTo(this, this.x - dx, this.y - dy, moveSpeed);
     } else if (distance > this.preferredDistance + 20) {
-      this.scene.physics.moveTo(this, playerX, playerY, this.speed);
+      this.scene.physics.moveTo(this, playerX, playerY, moveSpeed);
     } else {
       body.setVelocity(0, 0);
     }
@@ -79,7 +118,7 @@ export class ShooterEnemy extends Enemy {
       return;
     }
 
-    const color = ENEMY.SHOOTER.tint;
+    const color = col(theme().shooter);
     const radius = ENEMY.SHOOTER_CHARGE_RING_RADIUS;
     const angle = Math.atan2(dy, dx);
     this.chargeFx.setPosition(this.x, this.y);
@@ -105,33 +144,39 @@ export class ShooterEnemy extends Enemy {
   }
 
   private fire(playerX: number, playerY: number): void {
-    const angle = Phaser.Math.Angle.Between(this.x, this.y, playerX, playerY);
-    const vx = Math.cos(angle) * ENEMY.SHOOTER_PROJECTILE_SPEED;
-    const vy = Math.sin(angle) * ENEMY.SHOOTER_PROJECTILE_SPEED;
-
-    const projectile = this.scene.add.circle(
-      this.x,
-      this.y,
-      ENEMY.SHOOTER_PROJECTILE_RADIUS,
-      ENEMY.SHOOTER.tint,
-    );
-
+    const baseAngle = Phaser.Math.Angle.Between(this.x, this.y, playerX, playerY);
+    const angles =
+      this.eliteKind === "burst" ? computeBurstAngles(baseAngle) : [baseAngle];
     const group = this.scene.data.get("enemyProjectiles") as Phaser.Physics.Arcade.Group | undefined;
-    if (group && !group.isFull()) {
-      group.add(projectile);
-    } else {
-      projectile.destroy();
+    if (!group) {
       return;
     }
 
-    const body = projectile.body as Phaser.Physics.Arcade.Body;
-    body.setVelocity(vx, vy);
-    body.setCollideWorldBounds(true);
-    body.onWorldBounds = true;
+    for (const angle of angles) {
+      if (group.isFull()) {
+        break;
+      }
+      const vx = Math.cos(angle) * ENEMY.SHOOTER_PROJECTILE_SPEED;
+      const vy = Math.sin(angle) * ENEMY.SHOOTER_PROJECTILE_SPEED;
 
-    projectile.once("worldbounds", () => {
-      projectile.destroy();
-    });
+      const projectile = this.scene.add.circle(
+        this.x,
+        this.y,
+        ENEMY.SHOOTER_PROJECTILE_RADIUS,
+        col(theme().enemyProjectile),
+      );
+
+      group.add(projectile);
+
+      const body = projectile.body as Phaser.Physics.Arcade.Body;
+      body.setVelocity(vx, vy);
+      body.setCollideWorldBounds(true);
+      body.onWorldBounds = true;
+
+      projectile.once("worldbounds", () => {
+        projectile.destroy();
+      });
+    }
   }
 
   protected die(): void {

@@ -38,6 +38,32 @@ export const PLAYER = {
   GLOW_TWEEN_DURATION_MS: 900,
 } as const;
 
+// ─── Input & Touch ─────────────────────────────────────────────────────
+export const INPUT = {
+  STICK_DEADZONE: 0.15,
+  AIM_AUTOFIRE_THRESHOLD: 0.35,
+  JOYSTICK_RADIUS: 50,
+  JOYSTICK_OFFSET_X: 120,
+  JOYSTICK_OFFSET_Y: 120,
+  DRIFT_BUTTON_RADIUS: 36,
+  DRIFT_BUTTON_OFFSET_X: 60,
+  DRIFT_BUTTON_OFFSET_Y: 200,
+  DRIFT_BUFFER_MS: 140,
+} as const;
+
+// ─── Drift Dash & Near-Miss ────────────────────────────────────────────
+export const DRIFT = {
+  DURATION_MS: 180,
+  SPEED_PX_S: 560,
+  IFRAMES_MS: 200,
+  COOLDOWN_MS: 3000,
+  NEAR_MISS_RADIUS_PX: 38,
+  NEAR_MISS_CD_REFUND_MS: 900,
+  NEAR_MISS_SHIELD_GAIN: 6,
+  NEAR_MISS_COMBO_EXTEND_MS: 2500,
+  AFTERIMAGE_INTERVAL_MS: 45,
+} as const;
+
 // ─── Enemy types ───────────────────────────────────────────────────────
 export const ENEMY = {
   CHASER: { hp: 15, speed: 110, damage: 10, tint: 0xff5577, textureSize: 20 },
@@ -70,15 +96,87 @@ export const ENEMY = {
 
 // ─── Weapons ────────────────────────────────────────────────────────────
 export const WEAPON = {
-  PLASMA: { damage: 15, cooldownMs: 300, range: 400, speed: 500 },
-  PULSE: { damage: 8, cooldownMs: 100, range: 350, speed: 600, spreadDeg: 5 },
-  GRENADE: { damage: 40, cooldownMs: 1500, range: 300, speed: 350, explosionRadius: 60, fuseMs: 500 },
-  ELECTRIC: { damage: 5, cooldownMs: 50, range: 300, coneDeg: 10 },
-  FLAMETHROWER: { damage: 12, cooldownMs: 800, range: 250, speed: 300, zoneRadius: 40, zoneDurationMs: 2000, tickIntervalMs: 500, tickDamage: 5 },
+  PLASMA: { damage: 26, cooldownMs: 260, range: 460, speed: 620, knockback: 70 },
+  PULSE: {
+    damage: 5,
+    cooldownMs: 135,
+    range: 270,
+    speed: 580,
+    spreadDeg: 11,
+    pellets: 3,
+    knockback: 45,
+  },
+  GRENADE: {
+    damage: 58,
+    cooldownMs: 1200,
+    range: 340,
+    speed: 380,
+    explosionRadius: 78,
+    fuseMs: 650,
+    knockback: 180,
+  },
+  ELECTRIC: { damage: 4, cooldownMs: 55, range: 290, coneDeg: 12, knockback: 18 },
+  FLAMETHROWER: {
+    damage: 18,
+    cooldownMs: 650,
+    range: 250,
+    speed: 340,
+    zoneRadius: 48,
+    zoneDurationMs: 2400,
+    tickIntervalMs: 400,
+    tickDamage: 8,
+    zoneTickRatio: 0.45,
+    knockback: 30,
+  },
 
   TRAIL_ALPHA: 0.5,
   TRAIL_SCALE: 2,
   TRAIL_DURATION_MS: 180,
+} as const;
+
+// ─── Elemental statuses & cross-weapon reactions ───────────────────────
+export const ELEMENTAL = {
+  BURN_DURATION_MS: 3000,
+  BURN_TICK_INTERVAL_MS: 500,
+  BURN_TICK_DAMAGE: 4,
+  SHOCK_DURATION_MS: 2500,
+  SHOCK_VULNERABILITY_BONUS: 0.2,
+  COMBUSTION_RADIUS_PX: 56,
+  COMBUSTION_DAMAGE: 22,
+  COMBUSTION_COOLDOWN_MS: 600,
+  ARC_CHAIN_RADIUS_PX: 150,
+  ARC_CHAIN_MAX_TARGETS: 2,
+  ARC_CHAIN_DAMAGE_RATIO: 0.55,
+  ARC_CHAIN_COOLDOWN_MS: 450,
+} as const;
+
+// ─── Hot-Swap tactical weapon relay ────────────────────────────────────
+export const HOT_SWAP = {
+  COOLDOWN_MS: 2500,
+  WINDOW_MS: 1500,
+  CONTINUOUS_DURATION_MS: 600,
+  DAMAGE_BONUS: 0.35,
+  KNOCKBACK_BONUS: 0.5,
+} as const;
+
+// ─── Enemy knockback physics ───────────────────────────────────────────
+export const KNOCKBACK = {
+  DURATION_MS: 95,
+  TANK_RESISTANCE: 0.35,
+} as const;
+
+// ─── Projectile rebound & pierce ───────────────────────────────────────
+export const REBOUND = {
+  BASE_BOUNCES: 1,
+  BASE_PIERCES: 3,
+  SEEK_RADIUS_PX: 220,
+  WALL_SEPARATION_PX: 2,
+} as const;
+
+// ─── Line of sight & obstacle avoidance ────────────────────────────────
+export const LOS = {
+  PROJECTILE_MARGIN_PX: 2,
+  STRAFE_RADIAL_GAIN: 0.25,
 } as const;
 
 // ─── Map / Arena ───────────────────────────────────────────────────────
@@ -105,15 +203,48 @@ export const WAVE = {
   HORDE_WARNING_MS: 3_000,
   SPAWN_TELEGRAPH_MS: 500,
   SPAWN_TELEGRAPH_RADIUS: 18,
-  SPAWN_INTERVAL_MIN_MS: 1200,
-  SPAWN_INTERVAL_MAX_MS: 3000,
+  SPAWN_INTERVAL_MIN_MS: 720,
+  SPAWN_INTERVAL_WAVE7_MS: 1150,
+  SPAWN_INTERVAL_FLOOR_MS: 720,
+  SPAWN_INTERVAL_MAX_MS: 2800,
+  POST_WAVE7_DECAY_RATE: 0.18,
   SPAWN_MARGIN: 100,
   CHASER_WEIGHT: 60, // percent
+  HORDE_BASE_UNITS: 7,
   HORDE_MIXED_MIN: 6,
   HORDE_MIXED_MAX: 10,
   HORDE_TANK_COUNT: 1,
   DIFFICULTY_WAVE_CAP: 6,
-  DIFFICULTY_MULTIPLIER_PER_WAVE: 0.1,
+  DIFFICULTY_MULTIPLIER_PER_WAVE: 0.12,
+  HP_GROWTH_TO_WAVE7: 0.12,
+  HP_GROWTH_POST_WAVE7: 0.1,
+  SPEED_GROWTH_START_WAVE: 4,
+  SPEED_GROWTH_PER_WAVE: 0.02,
+  SPEED_MULT_CAP: 1.2,
+  SPAWN_CLEARANCE_PX: 22,
+  SPAWN_MAX_ATTEMPTS: 12,
+} as const;
+
+// ─── Elite Enemies ─────────────────────────────────────────────────────
+export const ELITE = {
+  MIN_WAVE: 3,
+  DOUBLE_WAVE: 7,
+  SCALE: 1.22,
+  HP_MULTIPLIER: 2.4,
+  SWIFT_SPEED_MULT: 1.35,
+  BURST_PROJECTILES: 3,
+  BURST_SPREAD_DEG: 12,
+  ARMORED_DAMAGE_MULT: 0.75,
+  ARMORED_THRESHOLD_RATIO: 0.5,
+  ARMORED_KNOCKBACK_MULT: 0.5,
+} as const;
+
+// ─── AI Steering ───────────────────────────────────────────────────────
+export const STEERING = {
+  SEPARATION_RADIUS_PX: 28,
+  SEPARATION_MAX_SPEED: 55,
+  PILLAR_SLIDE_CLEARANCE_PX: 18,
+  PILLAR_SLIDE_SPEED_RATIO: 0.65,
 } as const;
 
 // ─── Level-up / Power-ups ──────────────────────────────────────────────
@@ -121,6 +252,7 @@ export const LEVEL_UP = {
   KILLS_REQUIRED_BASE: 8,
   KILLS_INCREMENT: 4,
   OFFER_COUNT: 3,
+  EVOLUTION_MIN_LEVEL: 3,
   SPEED_BOOST_PCT: 0.15,
   DAMAGE_BOOST_PCT: 0.2,
   CADENCE_BOOST_PCT: 0.3, // cooldown multiplier
@@ -131,6 +263,110 @@ export const LEVEL_UP = {
   EXPLOSION_DAMAGE: 10,
   EXPLOSION_FX_DURATION_MS: 250,
   TRIPLE_SHOT_SPREAD_RAD: 0.14,
+  KINETIC_AMP_PCT: 0.18,
+  CADENCE_SERVOS_PCT: 0.14,
+  NEON_THRUSTERS_PCT: 0.12,
+  AEGIS_SHIELD_PER_STACK: 30,
+  AEGIS_REGEN_PCT_PER_STACK: 0.2,
+  MAGNET_RADIUS_PER_STACK_PX: 55,
+  MAGNET_CREDIT_PCT_PER_STACK: 0.15,
+  VECTOR_BOUNCE_PER_STACK: 1,
+  PIERCING_CORE_PER_STACK: 1,
+  SPLIT_PRISM_SPREAD_DEG: 8,
+  SPLIT_PRISM_SIDE_DAMAGE_RATIO: 0.65,
+  CHAIN_DETONATION_RADIUS_PX: 48,
+  CHAIN_DETONATION_DAMAGE: 14,
+  PHASE_WAKE_NODES: 3,
+  PHASE_WAKE_DURATION_MS: 1400,
+  PHASE_WAKE_RADIUS_PX: 26,
+  PHASE_WAKE_DAMAGE: 10,
+  SWAP_TURBINE_DASH_CD_PCT: 0.25,
+  SWAP_TURBINE_SHIELD_R1: 10,
+  SWAP_TURBINE_SHIELD_R2: 18,
+  CATALYST_COMBUSTION_BONUS: 0.35,
+  CATALYST_ARC_EXTRA_TARGETS: 1,
+  CATALYST_DURATION_BONUS: 0.3,
+} as const;
+
+// ─── Weapon Evolutions ─────────────────────────────────────────────────
+export const EVOLUTION = {
+  PLASMA_PHOTONIC_SPEED_MULT: 1.4,
+  PLASMA_PHOTONIC_HEAVY_MULT: 1.25,
+  PLASMA_NOVA_EVERY_N: 3,
+  PLASMA_NOVA_RADIUS_PX: 65,
+  PLASMA_NOVA_DAMAGE_RATIO: 0.8,
+  PULSE_SATURATION_PELLETS: 5,
+  PULSE_SATURATION_KNOCKBACK_MULT: 2.0,
+  PULSE_CHOKE_SPREAD_DEG: 5,
+  PULSE_CHOKE_RANGE_MULT: 1.35,
+  PULSE_CHOKE_SPEED_MULT: 1.25,
+  GRENADE_CLUSTER_COUNT: 3,
+  GRENADE_CLUSTER_RADIUS_PX: 42,
+  GRENADE_CLUSTER_DAMAGE_RATIO: 0.5,
+  GRENADE_CLUSTER_OFFSET_PX: 38,
+  GRENADE_GRAVITY_RADIUS_PX: 110,
+  GRENADE_GRAVITY_DURATION_MS: 180,
+  GRENADE_GRAVITY_PULL_PX: 38,
+  ELECTRIC_FORK_CONE_DEG: 18,
+  ELECTRIC_FORK_RADIUS_PX: 120,
+  ELECTRIC_FORK_DAMAGE_RATIO: 0.65,
+  ELECTRIC_SURGE_HITS: 6,
+  ELECTRIC_SURGE_DAMAGE: 32,
+  ELECTRIC_SURGE_KNOCKBACK: 95,
+  FLAME_NAPALM_RADIUS_MULT: 1.45,
+  FLAME_NAPALM_EXTRA_DURATION_MS: 1500,
+  FLAME_NAPALM_SLOW_MULT: 0.7,
+  FLAME_NAPALM_SLOW_MS: 650,
+  FLAME_JET_MAX_TRAIL_ZONES: 3,
+  FLAME_JET_TRAIL_RADIUS_RATIO: 0.65,
+  FLAME_JET_PIERCE_BONUS: 3,
+} as const;
+
+// ─── Physical Arena Loot ───────────────────────────────────────────────
+export const PICKUP = {
+  MAX_ACTIVE: 60,
+  MERGE_RADIUS_PX: 36,
+  BASE_MAGNET_RADIUS_PX: 90,
+  COLLECT_RADIUS_PX: 20,
+  MAGNET_SPEED_PX_S: 420,
+  PULSE_MAGNET_SPEED_PX_S: 720,
+  BLINK_AT_MS: 16_000,
+  LIFETIME_MS: 20_000,
+  OVERDRIVE_LIFETIME_MS: 28_000,
+  CREDIT_BASE_MIN: 1,
+  CREDIT_BASE_MAX: 3,
+  CREDIT_TANK_MIN: 5,
+  CREDIT_TANK_MAX: 9,
+  CREDIT_ELITE_MIN: 10,
+  CREDIT_ELITE_MAX: 16,
+  REPAIR_HEAL_HP: 15,
+  REPAIR_CHANCE_BASE: 0.1,
+  REPAIR_CHANCE_LOW_HP: 0.22,
+  LOW_HP_RATIO: 0.5,
+  OVERDRIVE_CHANCE_HORDE: 0.03,
+  OVERDRIVE_CHANCE_TANK: 0.35,
+  OVERDRIVE_CHANCE_ELITE: 1.0,
+} as const;
+
+// ─── Overdrive Capsules ────────────────────────────────────────────────
+export const OVERDRIVE = {
+  DURATION_MS: 15_000,
+  FRENZY_COOLDOWN_MULT: 0.55,
+  FRENZY_SPEED_MULT: 1.2,
+  TRIPLE_SPREAD_RAD: 0.14,
+} as const;
+
+// ─── Combo / Racha ─────────────────────────────────────────────────────
+export const COMBO = {
+  WINDOW_MS: 4000,
+  NEAR_MISS_EXTEND_MS: 2500,
+  TIERS: [
+    { minKills: 0, multiplier: 1.0 },
+    { minKills: 5, multiplier: 1.5 },
+    { minKills: 12, multiplier: 2.0 },
+    { minKills: 22, multiplier: 2.5 },
+    { minKills: 35, multiplier: 3.0 },
+  ] as const,
 } as const;
 
 // ─── Meta-progression ──────────────────────────────────────────────────
@@ -379,6 +615,8 @@ export const PAUSE = {
 export const CAMERA = {
   FOLLOW_LERP_X: 0.1,
   FOLLOW_LERP_Y: 0.1,
+  LOOK_AHEAD_PX: 20,
+  LOOK_AHEAD_LERP: 0.08,
   PLAYER_HURT_SHAKE_MS: 80,
   PLAYER_HURT_SHAKE_INTENSITY: 0.002,
   TANK_DEATH_SHAKE_MS: 140,
@@ -388,6 +626,10 @@ export const CAMERA = {
 // ─── Bounded combat feedback ────────────────────────────────────────────
 export const FX = {
   MAX_PARTICLES: 80,
+  HIT_STOP_MS: 30,
+  HIT_STOP_COOLDOWN_MS: 220,
+  MAX_FLOATING_TAGS: 8,
+  FLOATING_TAG_DURATION_MS: 520,
   HIT_FLASH_MS: 60,
   HIT_PARTICLES: 3,
   DEATH_PARTICLES: 12,
@@ -402,6 +644,8 @@ export const FX = {
   MUZZLE_OFFSET: 14,
   MUZZLE_SPREAD_RAD: 0.35,
   ELECTRIC_SFX_MIN_INTERVAL_MS: 120,
+  SFX_PITCH_JITTER: 0.07,
+  COMBAT_CUE_MIN_INTERVAL_MS: 45,
 } as const;
 
 // ─── Colors (shared) ────────────────────────────────────────────────────

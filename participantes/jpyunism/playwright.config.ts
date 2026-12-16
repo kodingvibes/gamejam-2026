@@ -4,6 +4,7 @@ export default defineConfig({
   testDir: ".",
   testMatch: "test-*.spec.ts",
   fullyParallel: false,
+  workers: 2,
   retries: 0,
   use: {
     baseURL: "http://127.0.0.1:5173",

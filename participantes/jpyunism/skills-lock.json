@@ -1,218 +1,274 @@
 {
-  "version": 1,
   "skills": {
     "actions-and-utilities": {
-      "source": "phaserjs/phaser",
+      "computedHash": "05d73b206bde4b9cce4dd2eb3eaa41982ae92cb11bc13e6dc588a7e9a35ec46d",
       "ref": "master",
-      "sourceType": "github",
       "skillPath": "skills/actions-and-utilities/SKILL.md",
-      "computedHash": "5ad13387e89837a86b22270b630d5b83affebcdaa106b4e780d0296b15e16be8"
+      "source": "phaserjs/phaser",
+      "sourceType": "github"
     },
     "animations": {
-      "source": "phaserjs/phaser",
+      "computedHash": "6d9666a914c4a53e3789302459935352a57c45b264da0ca5132368474b6c20e4",
       "ref": "master",
-      "sourceType": "github",
       "skillPath": "skills/animations/SKILL.md",
-      "computedHash": "7e5ce476a4bf1a65ba07bd8e0e38e4e8d95c7491563b309ea1e457ac3545ed5f"
+      "source": "phaserjs/phaser",
+      "sourceType": "github"
     },
     "audio-and-sound": {
-      "source": "phaserjs/phaser",
+      "computedHash": "033ba73aa4d21cfd4f3e1b9c74ad707d1cb8778e05b6a0641f771ad56c490bc4",
       "ref": "master",
-      "sourceType": "github",
       "skillPath": "skills/audio-and-sound/SKILL.md",
-      "computedHash": "0ac3d8b80936f93f78e437cdaa8399efa6054f08244d90eb78de7b5f5ddec337"
+      "source": "phaserjs/phaser",
+      "sourceType": "github"
+    },
+    "audio-design": {
+      "commit": "22f5f356cd94e1d3f52266131f6a80813c1fcc35",
+      "computedHash": "25322f6d81b0eb243bcfe2c890252cb6fc986481ed1ff6995dfb9c0dc31ea2d6",
+      "skillPath": "skills/disciplines/audio-design/SKILL.md",
+      "source": "gamedev-skills/awesome-gamedev-agent-skills",
+      "sourceType": "github"
+    },
+    "camera-systems": {
+      "commit": "22f5f356cd94e1d3f52266131f6a80813c1fcc35",
+      "computedHash": "8e251db4188a58d83ac25712bd1ef84193563835c7728096f8d91b8dd00f2817",
+      "skillPath": "skills/disciplines/camera-systems/SKILL.md",
+      "source": "gamedev-skills/awesome-gamedev-agent-skills",
+      "sourceType": "github"
     },
     "cameras": {
-      "source": "phaserjs/phaser",
+      "computedHash": "26fd7e70e27c9875923646598b4765bb8dc95cd426dac96231f53e7932287cf3",
       "ref": "master",
-      "sourceType": "github",
       "skillPath": "skills/cameras/SKILL.md",
-      "computedHash": "773a3ec2fb544a1504648c68c27a2ce59968e295b4a6c37697bda3f713b3a8f8"
+      "source": "phaserjs/phaser",
+      "sourceType": "github"
     },
     "curves-and-paths": {
-      "source": "phaserjs/phaser",
+      "computedHash": "d04db243bdb1716793beb170841e8d8929919f995e611fb41a37bd00b1d75c4b",
       "ref": "master",
-      "sourceType": "github",
       "skillPath": "skills/curves-and-paths/SKILL.md",
-      "computedHash": "4c2c8dab78706d4306c67d7077261614e4c173fb5283d5d01bd426e19684c674"
+      "source": "phaserjs/phaser",
+      "sourceType": "github"
     },
     "data-manager": {
-      "source": "phaserjs/phaser",
+      "computedHash": "3d91a3c3d72dba864080ee38b0094c83ad5327739d39a4654e9e93cb7dc96dd9",
       "ref": "master",
-      "sourceType": "github",
       "skillPath": "skills/data-manager/SKILL.md",
-      "computedHash": "5fde78ae7047c19893e9b3d0e80be46ee11296fbe3a0086e25e9ef8f33c6532d"
+      "source": "phaserjs/phaser",
+      "sourceType": "github"
+    },
+    "design-action-combat": {
+      "commit": "f83641b8d988b3fb63e20365fd3d47d9cb29dbb7",
+      "computedHash": "7378a1d08c4cc2d2fbff7b118f5c239eb7c02bc8c95343e6aa9d34b9b7d2501f",
+      "skillPath": "agent-skills/game-development/design-action-combat/SKILL.md",
+      "source": "MengTo/Skills",
+      "sourceType": "github"
+    },
+    "design-game-encounters": {
+      "commit": "f83641b8d988b3fb63e20365fd3d47d9cb29dbb7",
+      "computedHash": "052aab643bef269ba57f7f476b8c544be388ea1103a4af10378829db5440304f",
+      "skillPath": "agent-skills/game-development/design-game-encounters/SKILL.md",
+      "source": "MengTo/Skills",
+      "sourceType": "github"
     },
     "events-system": {
-      "source": "phaserjs/phaser",
+      "computedHash": "37c8e5fad2a368ac35b83c47bded8d5071fbb7a6230a2006c94000d579c25819",
       "ref": "master",
-      "sourceType": "github",
       "skillPath": "skills/events-system/SKILL.md",
-      "computedHash": "8a8248a782f4310e24111c774493a139fcc6057d4afe9ba3e5482145a0848f2b"
+      "source": "phaserjs/phaser",
+      "sourceType": "github"
     },
     "filters-and-postfx": {
-      "source": "phaserjs/phaser",
+      "computedHash": "ffb0d6a785b4795ea4835604f9a873c9a3049aeacb51026c03ab7b4018bf93b3",
       "ref": "master",
-      "sourceType": "github",
       "skillPath": "skills/filters-and-postfx/SKILL.md",
-      "computedHash": "ed35388be4933697fc56db45d68f3f890fc59f55db9ddaba046cf067dd165e60"
+      "source": "phaserjs/phaser",
+      "sourceType": "github"
+    },
+    "game-ai": {
+      "commit": "22f5f356cd94e1d3f52266131f6a80813c1fcc35",
+      "computedHash": "f8e19076e9f79447fc94b553c656d15e8461e21d896e7d22b53c45a18c6e6bc6",
+      "skillPath": "skills/disciplines/game-ai/SKILL.md",
+      "source": "gamedev-skills/awesome-gamedev-agent-skills",
+      "sourceType": "github"
+    },
+    "game-feel": {
+      "commit": "22f5f356cd94e1d3f52266131f6a80813c1fcc35",
+      "computedHash": "313577a7f9c68e466a0156f3c553d246625d0e031a6af8fc4e4be0312c8f639a",
+      "skillPath": "skills/disciplines/game-feel/SKILL.md",
+      "source": "gamedev-skills/awesome-gamedev-agent-skills",
+      "sourceType": "github"
     },
     "game-object-components": {
-      "source": "phaserjs/phaser",
+      "computedHash": "cc7f7a38efbbaf8329974afabc513b0a099cf9eab8de1874ef865702dc15a060",
       "ref": "master",
-      "sourceType": "github",
       "skillPath": "skills/game-object-components/SKILL.md",
-      "computedHash": "48dde2e855f8e87b8920d62eca7fff335a197c9fd89aac61e95cf1487c3432b5"
+      "source": "phaserjs/phaser",
+      "sourceType": "github"
     },
     "game-setup-and-config": {
-      "source": "phaserjs/phaser",
+      "computedHash": "768aa16da0efb08b22cbf91be3ce656008a88bd929929fee942152fad485e3f3",
       "ref": "master",
-      "sourceType": "github",
       "skillPath": "skills/game-setup-and-config/SKILL.md",
-      "computedHash": "9864274b28b515d15ea06e10c45c7dd44133013ae381664ff8cd445d2c0c4403"
+      "source": "phaserjs/phaser",
+      "sourceType": "github"
     },
     "geometry-and-math": {
-      "source": "phaserjs/phaser",
+      "computedHash": "cc2e8d84c8831e02c2d44887aa8adc1eb1064a47d1066099e6bc644b5b6b4c5e",
       "ref": "master",
-      "sourceType": "github",
       "skillPath": "skills/geometry-and-math/SKILL.md",
-      "computedHash": "e8cf50caee36df5b3e92dde833c9cebdb1c59374f131ae650f97230a84990615"
+      "source": "phaserjs/phaser",
+      "sourceType": "github"
     },
     "graphics-and-shapes": {
-      "source": "phaserjs/phaser",
+      "computedHash": "4db88af071242c10cc86ee97f485e001e5cfb8c1d682382470f9cfb6d2e4db5d",
       "ref": "master",
-      "sourceType": "github",
       "skillPath": "skills/graphics-and-shapes/SKILL.md",
-      "computedHash": "3ebe08ee9696547649afdf574b290ffd1d676128c722b8e14dea41e883c44520"
+      "source": "phaserjs/phaser",
+      "sourceType": "github"
     },
     "groups-and-containers": {
-      "source": "phaserjs/phaser",
+      "computedHash": "f54a6e890ab20512c9c889a832bb64910b2b7db63a9c840b49b6e473e73f7212",
       "ref": "master",
-      "sourceType": "github",
       "skillPath": "skills/groups-and-containers/SKILL.md",
-      "computedHash": "f8eb3b2e665b8e9fd438b0f8f634b56f5b8421e732ea1be19ce99d554e3ed55b"
+      "source": "phaserjs/phaser",
+      "sourceType": "github"
     },
     "input-keyboard-mouse-touch": {
-      "source": "phaserjs/phaser",
+      "computedHash": "47d30c918e266c7833322b2495cd31ed28ec85ba03db1f3c495ba379e65fcfc2",
       "ref": "master",
-      "sourceType": "github",
       "skillPath": "skills/input-keyboard-mouse-touch/SKILL.md",
-      "computedHash": "dee585dd36d5c96ecb7a0bf49fece4c74fcdd58518723e1ecf17231d5e189ed3"
+      "source": "phaserjs/phaser",
+      "sourceType": "github"
+    },
+    "input-systems": {
+      "commit": "22f5f356cd94e1d3f52266131f6a80813c1fcc35",
+      "computedHash": "cd3ba91871c053ef9847837024f83eb9153d3d44af8f830bb77b74a714da502e",
+      "skillPath": "skills/disciplines/input-systems/SKILL.md",
+      "source": "gamedev-skills/awesome-gamedev-agent-skills",
+      "sourceType": "github"
     },
     "loading-assets": {
-      "source": "phaserjs/phaser",
+      "computedHash": "91cf0ef9a0ab9adccd6a05939fa1c0aed407ce9a8dfbde7410ddc98bb7356bf2",
       "ref": "master",
-      "sourceType": "github",
       "skillPath": "skills/loading-assets/SKILL.md",
-      "computedHash": "808045d32bd62c664da2c8772f5bed99e2b7cb3bb72d34ae274cce8557b8ae2b"
+      "source": "phaserjs/phaser",
+      "sourceType": "github"
     },
     "loop-architect": {
-      "source": "fabricioctelles/skills",
-      "sourceType": "github",
+      "computedHash": "8a0a62cd63939667b6716dd44e03c06faedc30cf56527a25efd83617d9839409",
       "skillPath": "skills/loop-architect/SKILL.md",
-      "computedHash": "1cc4dc5c1b4288221f0f46627c5b721acc66c59995a1f2c74728ce67cd5621d7"
+      "source": "fabricioctelles/skills",
+      "sourceType": "github"
     },
     "okf-open-knowledge-format": {
-      "source": "fabricioctelles/skills",
-      "sourceType": "github",
+      "computedHash": "c9e2118dae5424924b3c9652f677705be04295f8c06baca7756f14ca60a77fff",
       "skillPath": "skills/okf-open-knowledge-format/SKILL.md",
-      "computedHash": "c1bef46f79261cf136953f1eee5cade526a0e026b7a498beaf0f282a085276e9"
+      "source": "fabricioctelles/skills",
+      "sourceType": "github"
     },
     "particles": {
-      "source": "phaserjs/phaser",
+      "computedHash": "60d054fa78f529f49ec7020ef8dfb2a347a5f2b8b969bd4ead99fbf0e114bb01",
       "ref": "master",
-      "sourceType": "github",
       "skillPath": "skills/particles/SKILL.md",
-      "computedHash": "9eb98f051561fb166cd8370f182fb6eac664d679add0008ca616d556e98f2c70"
+      "source": "phaserjs/phaser",
+      "sourceType": "github"
     },
     "phaser": {
-      "source": "opusgamelabs/game-creator",
-      "sourceType": "github",
+      "computedHash": "623a157e5b5a663fd28c73f43753ce45d1aaa0ca879525e7755dd4805167456a",
       "skillPath": "skills/phaser/SKILL.md",
-      "computedHash": "2e8bd40c41fc4b367678e86f02b0eb4ba7aaa1770ad42cfe30b7ce74c4913364"
+      "source": "opusgamelabs/game-creator",
+      "sourceType": "github"
     },
     "phaser-best-practices": {
-      "source": "onmax/nuxt-skills",
-      "sourceType": "github",
+      "computedHash": "30fec2c9472ed0455332a6797437ac2d61587653986c2673ea5bd1b5824f3780",
       "skillPath": "skills/phaser-best-practices/SKILL.md",
-      "computedHash": "a539e2e870871576e32d4c85f3b09823615ea158e4ae65d28494f34eeac79de8"
+      "source": "onmax/nuxt-skills",
+      "sourceType": "github"
     },
     "physics-arcade": {
-      "source": "phaserjs/phaser",
+      "computedHash": "98c9456ce56dedc4a20472a50d330d7d54cf85aeb36dd71228e79a5eb42cd57e",
       "ref": "master",
-      "sourceType": "github",
       "skillPath": "skills/physics-arcade/SKILL.md",
-      "computedHash": "6dd1fe0aae16e1e62ec3b5b124e9f0de2c58f5cbb9f35ba3be507815ee8255b8"
+      "source": "phaserjs/phaser",
+      "sourceType": "github"
     },
     "physics-matter": {
-      "source": "phaserjs/phaser",
+      "computedHash": "2643bd1053efddc959d135d249bee85ebcd2677876559106d3b675c3e9c906cd",
       "ref": "master",
-      "sourceType": "github",
       "skillPath": "skills/physics-matter/SKILL.md",
-      "computedHash": "0c8f93e71b1033adf0f22f909d07d833861f47c8c966b481e6b71657d665a492"
+      "source": "phaserjs/phaser",
+      "sourceType": "github"
     },
     "render-textures": {
-      "source": "phaserjs/phaser",
+      "computedHash": "f8b70972513f62ee7e2e66c656dea277c7dc6a0a5af69a2034cb4e07418f38f8",
       "ref": "master",
-      "sourceType": "github",
       "skillPath": "skills/render-textures/SKILL.md",
-      "computedHash": "569e0f6daf751a7b28b3e71a6e1fb94cd1e1bda5a45e88e81c05d3bae5ff336d"
+      "source": "phaserjs/phaser",
+      "sourceType": "github"
+    },
+    "roguelike": {
+      "commit": "22f5f356cd94e1d3f52266131f6a80813c1fcc35",
+      "computedHash": "3499ea41d885ca8d526095fda4777f5b110276a9c55ecb752f9db1867df1b2af",
+      "skillPath": "skills/genres/roguelike/SKILL.md",
+      "source": "gamedev-skills/awesome-gamedev-agent-skills",
+      "sourceType": "github"
     },
     "scale-and-responsive": {
-      "source": "phaserjs/phaser",
+      "computedHash": "70ba549c58fee9a136466dc5d731c553b894d461ee70430aa73e4910f7946483",
       "ref": "master",
-      "sourceType": "github",
       "skillPath": "skills/scale-and-responsive/SKILL.md",
-      "computedHash": "a0a25c250fd0e4348c302d2f839a829767626d1dd961babeb9063ccb3849928d"
+      "source": "phaserjs/phaser",
+      "sourceType": "github"
     },
     "scenes": {
-      "source": "phaserjs/phaser",
+      "computedHash": "d83a8b7828d7c526210be340ef91db476072d588a2129c3ba1fbc0eaa03283b6",
       "ref": "master",
-      "sourceType": "github",
       "skillPath": "skills/scenes/SKILL.md",
-      "computedHash": "3bcf15713cc8dcabe2df26f7eb1fa22b24c0a467a436c35b691ea3baf6677400"
+      "source": "phaserjs/phaser",
+      "sourceType": "github"
     },
     "sprites-and-images": {
-      "source": "phaserjs/phaser",
+      "computedHash": "5cc09bc45e88614494f2eea3da8a51ccfa88900873e2e60744e54a1844417faa",
       "ref": "master",
-      "sourceType": "github",
       "skillPath": "skills/sprites-and-images/SKILL.md",
-      "computedHash": "dfa048c9121566261eae554b4c4b20854991c59736df199809966b4ddcc743e0"
+      "source": "phaserjs/phaser",
+      "sourceType": "github"
     },
     "text-and-bitmaptext": {
-      "source": "phaserjs/phaser",
+      "computedHash": "0bbd7f5c9e1fa257b90b8aa4403476259983cd9d8281cb36812f388e4def3304",
       "ref": "master",
-      "sourceType": "github",
       "skillPath": "skills/text-and-bitmaptext/SKILL.md",
-      "computedHash": "8be79e05d2a6c524894f098d22336f28f49b7e108fe533af61d0b74638f84911"
+      "source": "phaserjs/phaser",
+      "sourceType": "github"
     },
     "tilemaps": {
-      "source": "phaserjs/phaser",
+      "computedHash": "f93df92e9867ab942716b773e8457a168a6aa6a134e100427ec1492fd4dea1ae",
       "ref": "master",
-      "sourceType": "github",
       "skillPath": "skills/tilemaps/SKILL.md",
-      "computedHash": "193c4ada1b52d2467bdc243cdde0c97116b372c8551c4e652fad9b8c67f163bf"
+      "source": "phaserjs/phaser",
+      "sourceType": "github"
     },
     "time-and-timers": {
-      "source": "phaserjs/phaser",
+      "computedHash": "579217ae7f96cb76fda8ba4c10e3e9b9ae9f347fb0fb9dc1e02a1034a3bebf2a",
       "ref": "master",
-      "sourceType": "github",
       "skillPath": "skills/time-and-timers/SKILL.md",
-      "computedHash": "eb877f8396458d3d6bea9398980c7fc33477ae2e84bdb3f84a0e61b8c525d268"
+      "source": "phaserjs/phaser",
+      "sourceType": "github"
     },
     "tweens": {
-      "source": "phaserjs/phaser",
+      "computedHash": "be521f3d4b4a28671f8a8134383ad35651f492ef19ed78aaedaee58779adcfe6",
       "ref": "master",
-      "sourceType": "github",
       "skillPath": "skills/tweens/SKILL.md",
-      "computedHash": "58187d8638dd5168b9d78be6d54b82ef57571214c2d17b8ca9b1bdbae484259e"
+      "source": "phaserjs/phaser",
+      "sourceType": "github"
     },
     "v4-new-features": {
-      "source": "phaserjs/phaser",
+      "computedHash": "1b54853f511842748249484b830951b8b5932350a0faea00d1d88f39774af336",
       "ref": "master",
-      "sourceType": "github",
       "skillPath": "skills/v4-new-features/SKILL.md",
-      "computedHash": "6a4e403e919172172ebb9ad41cc639dc0aeb529fb0a7c86415510bab77e25fde"
+      "source": "phaserjs/phaser",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }

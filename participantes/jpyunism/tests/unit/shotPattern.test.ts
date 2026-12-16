@@ -18,4 +18,27 @@ describe("fireShotPattern", () => {
       1.25 + LEVEL_UP.TRIPLE_SHOT_SPREAD_RAD,
     ]);
   });
+
+  it("adds ±8° Split Prism side projectiles at 65% damage scale", () => {
+    const shots: Array<{ angle: number; scale: number; extra: boolean }> = [];
+    fireShotPattern(
+      (angle, scale, extra) => shots.push({ angle, scale, extra }),
+      0,
+      false,
+      true,
+    );
+    const prismRad = (LEVEL_UP.SPLIT_PRISM_SPREAD_DEG * Math.PI) / 180;
+    expect(shots).toHaveLength(3);
+    expect(shots[0]).toEqual({ angle: 0, scale: 1, extra: false });
+    expect(shots[1]).toEqual({
+      angle: -prismRad,
+      scale: LEVEL_UP.SPLIT_PRISM_SIDE_DAMAGE_RATIO,
+      extra: true,
+    });
+    expect(shots[2]).toEqual({
+      angle: prismRad,
+      scale: LEVEL_UP.SPLIT_PRISM_SIDE_DAMAGE_RATIO,
+      extra: true,
+    });
+  });
 });

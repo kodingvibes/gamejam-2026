@@ -26,6 +26,9 @@ export interface HUDLayout {
   mute: Rect;
   weaponPanel: Rect;
   weaponSlots: [Rect, Rect];
+  mobilityTray: Rect;
+  buildTray: Rect;
+  statusRightTray: Rect;
   buffOrigin: { x: number; y: number };
   leftControls: Rect;
   rightControls: Rect;
@@ -161,6 +164,31 @@ export function getHUDLayout(width: number, height: number): HUDLayout {
     h: slotH + 12,
   };
 
+  const mobilityH = Math.max(36, Math.round(44 * scale));
+  const mobilityTray: Rect = {
+    x: leftPanel.x,
+    y: leftPanel.y + leftPanel.h + 8,
+    w: leftPanel.w,
+    h: mobilityH,
+  };
+
+  const buildH = Math.max(34, Math.round(42 * scale));
+  const buildTray: Rect = {
+    x: leftPanel.x,
+    y: mobilityTray.y + mobilityTray.h + 6,
+    w: leftPanel.w,
+    h: buildH,
+  };
+
+  const statusW = Math.max(190, Math.round(230 * scale));
+  const statusH = Math.max(36, Math.round(42 * scale));
+  const statusRightTray: Rect = {
+    x: Math.round(width / 2 - statusW / 2),
+    y: weaponPanel.y - statusH - 8,
+    w: statusW,
+    h: statusH,
+  };
+
   const cornerW = Math.max(180, Math.round(210 * scale));
   const cornerH = Math.max(160, Math.round(180 * scale));
 
@@ -182,6 +210,9 @@ export function getHUDLayout(width: number, height: number): HUDLayout {
     mute,
     weaponPanel,
     weaponSlots,
+    mobilityTray,
+    buildTray,
+    statusRightTray,
     buffOrigin: { x: leftPanel.x + pad, y: leftPanel.y + leftPanel.h + 8 },
     leftControls: { x: 0, y: height - cornerH, w: cornerW, h: cornerH },
     rightControls: { x: width - cornerW, y: height - cornerH, w: cornerW, h: cornerH },

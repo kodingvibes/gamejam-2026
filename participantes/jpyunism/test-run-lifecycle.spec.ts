@@ -15,6 +15,7 @@ type Snapshot = {
   activeCombatFx: number;
   enemyCount: number;
   pendingSpawns: number;
+  driftDash: null | { totalActivations: number };
 };
 
 type TestApi = {
@@ -149,15 +150,23 @@ async function runLoop(
   const before = await snapshot(page);
   if (mobile) {
     const cdp = await page.context().newCDPSession(page);
+    const stickX = width - 120;
+    const stickY = height - 120;
     await cdp.send("Input.dispatchTouchEvent", {
       type: "touchStart",
-      touchPoints: [{ x: width - 60, y: height - 200, id: 32 }],
+      touchPoints: [{ x: stickX, y: stickY, id: 32 }],
+    });
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x: stickX + 45, y: stickY, id: 32 }],
     });
     await page.waitForTimeout(600);
     await cdp.send("Input.dispatchTouchEvent", {
       type: "touchEnd",
       touchPoints: [],
     });
+    await touch(page, width - 60, height - 200, 34);
+    expect((await snapshot(page)).driftDash!.totalActivations).toBeGreaterThanOrEqual(1);
   } else {
     await page.mouse.move(width / 2 + 220, height / 2);
     await page.mouse.down();
@@ -250,7 +259,7 @@ async function runLoop(
 test.describe("edge input and storage failure modes", () => {
   test.use({ hasTouch: true, viewport: { width: 844, height: 390 } });
 
-  test("cancelled FIRE and movement sticks stop producing input", async ({ page }) => {
+  test("cancelled right-stick auto-fire and movement sticks stop producing input", async ({ page }) => {
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await startRun(page, 844, 390, true);
@@ -258,15 +267,20 @@ test.describe("edge input and storage failure modes", () => {
 
     await cdp.send("Input.dispatchTouchEvent", {
       type: "touchStart",
-      touchPoints: [{ x: 784, y: 190, id: 41 }],
+      touchPoints: [{ x: 724, y: 270, id: 41 }],
     });
-    await page.waitForTimeout(320);
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x: 769, y: 270, id: 41 }],
+    });
+    await page.waitForTimeout(360);
     await cdp.send("Input.dispatchTouchEvent", {
       type: "touchCancel",
       touchPoints: [],
     });
     await page.waitForTimeout(80);
     const shotsStopped = await snapshot(page);
+    expect(shotsStopped.player!.shotsFired).toBeGreaterThan(0);
     await page.waitForTimeout(500);
     expect((await snapshot(page)).player!.shotsFired).toBe(
       shotsStopped.player!.shotsFired,

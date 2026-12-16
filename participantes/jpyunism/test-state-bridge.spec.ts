@@ -7,6 +7,18 @@ type Snapshot = {
   powerUps: Array<{ id: string; remainingMs: number | null }>;
   activeCombatFx: number;
   paused: boolean;
+  hotSwap: null | {
+    ready: boolean;
+    buffActive: boolean;
+    cooldownRemainingMs: number;
+    totalActivations: number;
+  };
+  combustionCount: number;
+  arcChainCount: number;
+  eliteCount: number;
+  overdrives: Array<{ id: string; remainingMs: number }>;
+  combo: null | { kills: number; multiplier: number };
+  arenaPickups: null | { total: number; credits: number; repairs: number; overdrives: number };
 };
 
 test("development test bridge exposes a live run snapshot", async ({ page }) => {
@@ -40,8 +52,25 @@ test("development test bridge exposes a live run snapshot", async ({ page }) => 
   expect(snapshot.player!.weaponIds).toHaveLength(2);
   expect(snapshot.wave).not.toBeNull();
   expect(snapshot.wave!.current).toBe(1);
-  expect(snapshot.wave!.spawnIntervalMs).toBe(3000);
+  expect(snapshot.wave!.spawnIntervalMs).toBe(2800);
   expect(snapshot.paused).toBe(false);
+  expect(snapshot.eliteCount).toBe(0);
+  expect(snapshot.overdrives).toEqual([]);
+  expect(snapshot.combo?.multiplier).toBe(1);
+  expect(snapshot.arenaPickups).toEqual({
+    total: 0,
+    credits: 0,
+    repairs: 0,
+    overdrives: 0,
+  });
+  expect(snapshot.hotSwap).toEqual({
+    ready: true,
+    buffActive: false,
+    cooldownRemainingMs: 0,
+    totalActivations: 0,
+  });
+  expect(snapshot.combustionCount).toBe(0);
+  expect(snapshot.arcChainCount).toBe(0);
 
   const beforePause = snapshot.wave!.nextHordeInMs;
   await page.evaluate(() => {

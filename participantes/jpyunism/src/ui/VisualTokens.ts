@@ -1,38 +1,85 @@
-import { COLOR } from "../core/Constants";
+import { theme, col, font } from "../core/Theme";
 
 /**
- * Rendering tokens for the Neon Drift visual system. Hex values live in
- * Constants; UI code consumes these semantic roles instead of repeating
- * palette strings. Cyan is reserved for the player and selection, amber for
- * warnings, coral for immediate danger, magenta for tanks and hordes.
+ * Rendering tokens for the Neon Drift visual system.
+ *
+ * Every value is a getter over the active visual theme (`src/core/Theme.ts`),
+ * so UI code keeps consuming semantic roles (`VISUAL_TOKENS.cyan`,
+ * `VISUAL_TOKENS.fontHeading`, ...) while switching themes repaints the game
+ * without touching call sites. Theme changes require rebuilding the scene UI
+ * (scenes do this on `onThemeChange`).
  */
 export const VISUAL_TOKENS = {
-  background: COLOR.BACKGROUND,
-  panel: COLOR.PANEL,
-  grid: COLOR.GRID,
-  text: COLOR.TEXT,
-  mutedText: "#8aa4bd",
-  cyan: COLOR.CYAN,
-  coral: COLOR.CORAL,
-  amber: COLOR.AMBER,
-  tank: COLOR.TANK,
-  panelAlpha: 0.88,
-  borderAlpha: 0.5,
-  fontHeading: 'system-ui, -apple-system, "Segoe UI", sans-serif',
-  fontMono: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
-} as const;
+  get background() {
+    return theme().bg;
+  },
+  get panel() {
+    return theme().panel;
+  },
+  get grid() {
+    return theme().grid;
+  },
+  get text() {
+    return theme().text;
+  },
+  get mutedText() {
+    return theme().muted;
+  },
+  get cyan() {
+    return theme().accent;
+  },
+  get coral() {
+    return theme().danger;
+  },
+  get amber() {
+    return theme().accent3;
+  },
+  get tank() {
+    return theme().tank;
+  },
+  get panelAlpha() {
+    return theme().panelAlpha;
+  },
+  get borderAlpha() {
+    return theme().panelStyle === "comic" ? 1 : 0.5;
+  },
+  get fontHeading() {
+    return font("title");
+  },
+  get fontMono() {
+    return font("ui");
+  },
+};
 
 export const VISUAL_HEX = {
-  background: 0x070b18,
-  panel: 0x10182b,
-  grid: 0x17304a,
-  text: 0xeaf6ff,
-  cyan: 0x35f2ff,
-  coral: 0xff5577,
-  amber: 0xffc857,
-  tank: 0xd65cff,
-  muted: 0x44607a,
-} as const;
+  get background() {
+    return col(theme().bg);
+  },
+  get panel() {
+    return col(theme().panel);
+  },
+  get grid() {
+    return col(theme().grid);
+  },
+  get text() {
+    return col(theme().text);
+  },
+  get cyan() {
+    return col(theme().accent);
+  },
+  get coral() {
+    return col(theme().danger);
+  },
+  get amber() {
+    return col(theme().accent3);
+  },
+  get tank() {
+    return col(theme().tank);
+  },
+  get muted() {
+    return col(theme().dim);
+  },
+};
 
 export function hexToCss(value: number): string {
   return "#" + value.toString(16).padStart(6, "0");

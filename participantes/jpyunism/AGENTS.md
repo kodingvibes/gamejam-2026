@@ -38,6 +38,11 @@ src/
 - Mobile controls auto-activate on touch: VirtualJoystick (×2) + FireButton
 - Tests use Playwright with `test-*.spec.ts` naming, headless, port 5173
 
+## Domain Docs
+Before designing, refactoring, or testing gameplay systems in `participantes/jpyunism/`:
+- Read `GLOSSARY.md` for canonical domain terminology (`Incursión`, `Arena`, `Pilar`, `Oleada`, `Horda`, `Drift Dash`, `Hot-Swap`, `Botín de Arena`, etc.) and avoid the listed synonyms.
+- Read `docs/adr/` to respect locked-in gameplay and architectural trade-offs before proposing alternatives.
+
 ## Commit Attribution
 AI commits MUST include:
 ```

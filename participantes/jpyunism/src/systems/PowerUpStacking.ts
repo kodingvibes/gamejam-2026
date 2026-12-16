@@ -1,6 +1,9 @@
-import { LEVEL_UP } from "../core/Constants";
+import {
+  computeRunBuildStats,
+  resolveBuildCardId,
+} from "./RunBuildCatalog";
 
-/** One active power-up effect. Timed effects have an expiry; permanent ones do not. */
+/** One active effect. Permanent build upgrades have no expiry; Overdrives expire in 15s. */
 export type PowerUpActivity = {
   id: string;
   permanent: boolean;
@@ -11,6 +14,7 @@ export type PowerUpActivity = {
 export type PowerUpBaseStats = {
   speed: number;
   maxShield: number;
+  shieldRechargeRate?: number;
   weapons: ReadonlyArray<{ damage: number; cooldown: number }>;
 };
 
@@ -21,8 +25,31 @@ export type PowerUpComputedStats = {
 };
 
 /**
- * Adds or refreshes one timed effect. A refresh only moves its expiry; it
- * never adds another stack, so removing it cannot leave residual modifiers.
+ * Adds one stack of a permanent run upgrade up to `maxStacks`.
+ */
+export function addPermanentStack(
+  active: PowerUpActivity[],
+  id: string,
+  maxStacks: number,
+): PowerUpActivity[] {
+  const existing = active.find((entry) => entry.id === id && entry.permanent);
+  if (existing) {
+    if (existing.stacks >= maxStacks) {
+      return active;
+    }
+    return active.map((entry) =>
+      entry === existing ? { ...entry, stacks: entry.stacks + 1 } : entry,
+    );
+  }
+  return [
+    ...active,
+    { id, permanent: true, expiresAt: null, stacks: 1 },
+  ];
+}
+
+/**
+ * Adds or refreshes one timed effect (e.g. Cápsula Overdrive). A refresh moves
+ * its expiry without multiplying stacks.
  */
 export function refreshTimedPowerUp(
   active: PowerUpActivity[],
@@ -54,64 +81,58 @@ export function pruneExpiredPowerUps(
   );
 }
 
-/** Timed effects stay offerable; already-owned permanent effects do not. */
-export function getEligiblePowerUps<T extends { id: string; duration: number }>(
-  catalog: T[],
-  active: PowerUpActivity[],
-): T[] {
-  const ownedPermanentIds = new Set(
-    active.filter((entry) => entry.permanent).map((entry) => entry.id),
-  );
-  return catalog.filter((entry) => !ownedPermanentIds.has(entry.id));
+/** Excludes permanent entries that have reached maxStacks; timed effects stay offerable. */
+export function getEligiblePowerUps<
+  T extends { id: string; duration?: number; maxStacks?: number },
+>(catalog: T[], active: PowerUpActivity[]): T[] {
+  const stacksById = new Map<string, number>();
+  for (const entry of active) {
+    if (entry.permanent) {
+      stacksById.set(entry.id, (stacksById.get(entry.id) ?? 0) + entry.stacks);
+    }
+  }
+  return catalog.filter((entry) => {
+    const cap = entry.maxStacks ?? ((entry.duration ?? -1) < 0 ? 1 : Infinity);
+    return (stacksById.get(entry.id) ?? 0) < cap;
+  });
 }
 
 /** Samples up to `count` eligible entries without replacement. */
-export function selectPowerUpOffers<T extends { id: string; duration: number }>(
-  catalog: T[],
-  active: PowerUpActivity[],
-  count: number,
-): T[] {
+export function selectPowerUpOffers<
+  T extends { id: string; duration?: number; maxStacks?: number },
+>(catalog: T[], active: PowerUpActivity[], count: number): T[] {
   const pool = getEligiblePowerUps(catalog, active).slice();
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
-    [pool[i], pool[j]] = [pool[j], pool[i]];
+    [pool[i], pool[j]] = [pool[j]!, pool[i]!];
   }
   return pool.slice(0, Math.max(0, Math.min(count, pool.length)));
 }
 
 /**
- * Rebuilds stats from immutable post-meta bases plus the active effect IDs.
- * Reapplying a buff therefore cannot compound its multiplier.
+ * Rebuilds stats from immutable post-meta bases plus permanent build stacks
+ * and active timed Overdrives. Never compounds multipliers on refresh.
  */
 export function computePowerUpStats(
   base: PowerUpBaseStats,
-  active: ReadonlyArray<{ id: string }>,
+  active: ReadonlyArray<{ id: string; stacks?: number }>,
 ): PowerUpComputedStats {
-  const ids = new Set(active.map((entry) => entry.id));
-  let speed = base.speed;
-  let maxShield = base.maxShield;
-  let damageMultiplier = 1;
-  let cooldownMultiplier = 1;
+  const stacks = new Map<string, number>();
+  const overdrives: string[] = [];
 
-  if (ids.has("speed-boost")) {
-    speed *= 1 + LEVEL_UP.SPEED_BOOST_PCT;
-  }
-  if (ids.has("damage-boost")) {
-    damageMultiplier = 1 + LEVEL_UP.DAMAGE_BOOST_PCT;
-  }
-  if (ids.has("cadence-boost")) {
-    cooldownMultiplier = 1 - LEVEL_UP.CADENCE_BOOST_PCT;
-  }
-  if (ids.has("shield-boost")) {
-    maxShield += LEVEL_UP.SHIELD_SURGE_AMOUNT;
+  for (const entry of active) {
+    if (entry.id.startsWith("overdrive-")) {
+      overdrives.push(entry.id);
+      continue;
+    }
+    const canonical = resolveBuildCardId(entry.id);
+    stacks.set(canonical, (stacks.get(canonical) ?? 0) + (entry.stacks ?? 1));
   }
 
+  const computed = computeRunBuildStats(base, stacks, overdrives);
   return {
-    speed: Math.round(speed),
-    maxShield: Math.round(maxShield),
-    weapons: base.weapons.map((weapon) => ({
-      damage: Math.round(weapon.damage * damageMultiplier),
-      cooldown: Math.max(50, Math.round(weapon.cooldown * cooldownMultiplier)),
-    })),
+    speed: computed.speed,
+    maxShield: computed.maxShield,
+    weapons: computed.weapons,
   };
 }

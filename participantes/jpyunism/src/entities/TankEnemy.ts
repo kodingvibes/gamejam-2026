@@ -1,5 +1,6 @@
 import Phaser from "phaser";
-import { ENEMY } from "../core/Constants";
+import { ENEMY, KNOCKBACK } from "../core/Constants";
+import { col, texKey, theme } from "../core/Theme";
 import { Enemy } from "./Enemy";
 
 /**
@@ -14,19 +15,20 @@ export class TankEnemy extends Enemy {
       scene,
       x,
       y,
-      "enemy-tank",
+      texKey("enemy-tank"),
       ENEMY.TANK.hp,
       ENEMY.TANK.speed,
       ENEMY.TANK.damage,
-      ENEMY.TANK.tint,
+      col(theme().tank),
     );
 
     const body = this.body as Phaser.Physics.Arcade.Body;
     body.setSize(32, 32);
+    this.knockbackResistance = KNOCKBACK.TANK_RESISTANCE;
   }
 
   public update(
-    _time: number,
+    time: number,
     _delta: number,
     playerX: number,
     playerY: number,
@@ -35,7 +37,7 @@ export class TankEnemy extends Enemy {
       return;
     }
 
-    this.scene.physics.moveTo(this, playerX, playerY, this.speed);
+    this.scene.physics.moveTo(this, playerX, playerY, this.getMoveSpeed(time));
 
     const dx = playerX - this.x;
     const dy = playerY - this.y;
@@ -59,11 +61,12 @@ export class TankEnemy extends Enemy {
     const left = -width / 2;
 
     this.hpBar.clear();
-    this.hpBar.fillStyle(0x070b18, 0.85);
+    const t = theme();
+    this.hpBar.fillStyle(col(t.xpBg), 0.85);
     this.hpBar.fillRect(left, 0, width, height);
-    this.hpBar.fillStyle(ENEMY.TANK.tint, 1);
+    this.hpBar.fillStyle(col(t.tank), 1);
     this.hpBar.fillRect(left, 0, width * pct, height);
-    this.hpBar.lineStyle(1, 0xeaf6ff, 0.45);
+    this.hpBar.lineStyle(1, col(t.text), 0.45);
     this.hpBar.strokeRect(left, 0, width, height);
     this.hpBar.setPosition(this.x, this.y - ENEMY.TANK_HP_BAR_Y_OFFSET);
     this.hpBar.setVisible(true);

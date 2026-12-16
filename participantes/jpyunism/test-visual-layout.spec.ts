@@ -71,8 +71,45 @@ async function captureFlow(page: Page, label: string, touch: boolean) {
     api.spawnEnemyType("chaser");
     api.spawnEnemyType("shooter");
     api.spawnEnemyType("tank");
+    api.grantPowerUp("kinetic-amp");
+    api.grantOverdrive("overdrive-frenzy");
   });
   await page.waitForTimeout(250);
+  const hudInfo = await page.evaluate(() => {
+    const scene = (window as unknown as { __game: { scene: { getScene: (k: string) => any } } })
+      .__game.scene.getScene("GameScene");
+    return scene.hud?.getHudDebugInfo();
+  });
+  expect(hudInfo?.traysVisible).toBe(true);
+  expect(hudInfo?.fontPx ?? 0).toBeGreaterThanOrEqual(11);
+  // Phase 5 tactical HUD elements are live and legible in both viewports.
+  expect(hudInfo?.driftLabel).toMatch(/DRIFT/);
+  expect(hudInfo?.hotSwapLabel).toMatch(/RELEVO/);
+  expect(hudInfo?.buildTitle).toMatch(/BUILD · 1 MEJORA/);
+  expect(hudInfo?.buildChips ?? "").not.toBe("");
+  expect(hudInfo?.comboLabel).toMatch(/RACHA/);
+  expect(hudInfo?.overdriveLabel).toMatch(/^OD \d+s$/);
+  if (hudInfo?.trays) {
+    const { width, height } = page.viewportSize()!;
+    for (const r of [hudInfo.trays.mobility, hudInfo.trays.build, hudInfo.trays.status]) {
+      expect(r.x).toBeGreaterThanOrEqual(0);
+      expect(r.y).toBeGreaterThanOrEqual(0);
+      expect(r.x + r.w).toBeLessThanOrEqual(width);
+      expect(r.y + r.h).toBeLessThanOrEqual(height);
+    }
+    expect(hudInfo.trays.mobility.y + hudInfo.trays.mobility.h).toBeLessThan(hudInfo.trays.build.y);
+    const intersects = (
+      a: { x: number; y: number; w: number; h: number },
+      b: { x: number; y: number; w: number; h: number },
+    ) =>
+      !(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y);
+    const trays = [hudInfo.trays.mobility, hudInfo.trays.build, hudInfo.trays.status];
+    for (let i = 0; i < trays.length; i++) {
+      for (let j = i + 1; j < trays.length; j++) {
+        expect(intersects(trays[i]!, trays[j]!)).toBe(false);
+      }
+    }
+  }
   await page.screenshot({ path: SHOT_DIR + "/neon-layout-" + label + "-gameplay.png" });
 
   await page.evaluate(() => window.__NEON_DRIFT_TEST__!.forceLevelUp());
