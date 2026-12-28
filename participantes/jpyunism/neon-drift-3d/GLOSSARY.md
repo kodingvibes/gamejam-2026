@@ -1,0 +1,296 @@
+# Neon Drift 3D
+
+Juego de arena espacial en 3D que continúa **Neon Drift**, el juego 2D de la jam. Este glosario fija el lenguaje del juego y de su linaje; no describe cómo está implementado.
+
+## El juego y su linaje
+
+**Neon Drift**:
+Videojuego 2D de arena espacial y supervivencia por oleadas, escrito para la game jam y alojado en `participantes/jpyunism`. Es el entregable histórico y la referencia de diseño del **Port**.
+_Avoid_: el juego viejo, la versión 2D, el original
+
+**Port**:
+La versión 3D de **Neon Drift**, que vive en la carpeta hermana `neon-drift-3d` y lo continúa sin reemplazarlo. Replica sus sistemas: tres **Enemigos**, cinco **Armas**, **Power-ups**, **Tienda** y **Meta-progresión**.
+_Avoid_: remake, clon, versión nueva, Neon Drift 2
+
+**Core loop**:
+El ciclo mínimo que hace jugable al **Port**: el **Jugador** dispara, un **Chaser** muere, la **Experiencia** abre el **Level-up**, la **Oleada** avanza, el **Jugador** muere y el **Run** reinicia. Es la primera rebanada que se construyó; los demás sistemas se apoyan en ella.
+_Avoid_: gameplay básico, MVP, loop principal
+
+**Paridad**:
+El grado en que el **Port** reproduce los sistemas de **Neon Drift**, no sus números ni sus píxeles. Hoy la paridad es completa: enemigos, armas, power-ups, tienda, pantallas y controles.
+_Avoid_: feature complete, igualdad, 1:1
+
+## Controles
+
+**Controles**:
+La forma de darle intención al **Jugador**: teclado y mouse en escritorio, **Táctil** en teléfono. Las dos vías escriben en el mismo sitio, así que un **Run** se juega igual con dedo o con WASD.
+_Avoid_: input, mandos, esquema de control
+
+**Táctil**:
+La capa de sticks y botones que aparece sobre el **Run** cuando el dispositivo tiene dedo: **Stick** de marcha a la izquierda, **Stick** de **Apuntado** a la derecha, **FIRE**, cambio de **Arma** y **Pausa**.
+_Avoid_: controles móviles, joystick virtual, mobile
+
+**Stick**:
+Círculo que toma el dedo donde apoya y mide el arrastre desde ahí, sin base fija en la pantalla; devuelve una dirección normalizada y se suelta al levantar el dedo.
+_Avoid_: joystick, pad, cruceta
+
+**Apuntado**:
+La dirección hacia donde mira el **Jugador**. En escritorio la fija el puntero; en **Táctil** la fija el **Stick** derecho y **sobrevive** al dedo hasta el siguiente arrastre.
+_Avoid_: aim, mira, dirección de tiro
+
+## Dentro de una partida
+
+**Run**:
+Una partida completa, desde que el **Jugador** aparece en la **Arena** hasta su muerte.
+_Avoid_: partida, sesión, intento, game
+
+**Arena**:
+El espacio cerrado de 64×48 donde transcurre un **Run**; el **Port** cuadruplica el área del original y la puebla de **Pilares**.
+_Avoid_: mapa, escenario, nivel
+
+**Pilar**:
+Obstáculo sólido y cuadrado de la **Arena** que bloquea el paso del **Jugador** y de los **Enemigos**, pero no a los **Proyectiles**. Deja una zona segura en el centro.
+_Avoid_: columna, obstáculo, roca, muro
+
+**Cámara**:
+La vista ortográfica cenital que sigue al **Jugador** y se detiene en los bordes de la **Arena**, mostrando alrededor de 40×25 metros.
+_Avoid_: vista, viewport, zoom
+
+**Jugador**:
+La nave que controla la persona y la única fuente de daño hacia los **Enemigos**.
+_Avoid_: avatar, héroe, player
+
+**Escudo**:
+Reserva de daño del **Jugador** que se consume antes que la vida, se recarga sola tras unos segundos sin recibir golpes y se repone con la **Mejora** y con algún **Power-up**.
+_Avoid_: armadura, barrera, HP extra
+
+**Enemigo**:
+Cualquiera de los tres arquetipos que entran a la **Arena**: **Chaser**, **Shooter** y **Tank**. Todos persiguen o presionan al **Jugador**, hacen daño por contacto y escalan con la **Oleada**.
+_Avoid_: mob, monstruo, NPC, bicho
+
+**Chaser**:
+**Enemigo** veloz y frágil que persigue al **Jugador** en línea recta y se detiene al tocarlo.
+_Avoid_: perseguidor, enemigo básico, mob
+
+**Shooter**:
+**Enemigo** que mantiene una distancia de tiro, orbita al **Jugador** y le dispara **Proyectiles**.
+_Avoid_: tirador, francotirador, ranged
+
+**Tank**:
+**Enemigo** lento, enorme y muy resistente que hace el mayor daño por contacto.
+_Avoid_: tanque blindado, bruto, gordo
+
+**Oleada**:
+El pulso de presión de un **Run**: un goteo continuo de **Enemigos** más una horda periódica que sube el número y la fuerza. El contador de **Oleada** avanza con cada horda.
+_Avoid_: wave, ronda, tanda, nivel
+
+**Arma**:
+Dispositivo del **Jugador** que fija cadencia, daño, alcance y forma del ataque. Hay cinco: Plasma, Pulse, Grenade, Electric y Flame.
+_Avoid_: pistola, gun, weapon class
+
+**Loadout**:
+El par de **Armas** que el **Jugador** lleva en un **Run**; se elige en el **Menú** y se alterna con una tecla, cada una con su propia recarga.
+_Avoid_: inventario, equipamiento, set
+
+**Proyectil**:
+Lo que viaja por la **Arena** tras un disparo, del **Jugador** o del **Shooter**. Se resuelve por barrido: cuenta cualquier punto de la silueta del **Enemigo**.
+_Avoid_: bala, misil, disparo
+
+**Experiencia**:
+El contador que abre un **Level-up** cada cierto número de bajas.
+_Avoid_: XP, puntos, progreso
+
+**Level-up**:
+La pausa del **Run** en la que el **Jugador** elige uno de tres **Power-ups**.
+_Avoid_: subida de nivel, upgrade, mejora temporal
+
+**Power-up**:
+Mejora elegida en un **Level-up**; puede durar un tiempo, ser permanente dentro del **Run** o cambiar una regla del combate.
+_Avoid_: buff, ítem, bonus
+
+**Botín**:
+Lo que deja un **Enemigo** al morir: unas **Monedas** y, a veces, curación.
+_Avoid_: drop, loot, recompensa
+
+**Monedas**:
+La moneda del **Run**, que entra a la **Meta-progresión** cuando el **Run** termina.
+_Avoid_: oro, dinero, coins
+
+**HUD**:
+La capa de información de un **Run**: vida, **Escudo**, **Monedas**, **Oleada**, bajas, **Experiencia** y los dos slots de **Arma**.
+_Avoid_: interfaz, UI, overlay
+
+**Feel**:
+La cualidad de un **Run** que la persona percibe como peso, respuesta y feedback, y que se valida jugando, no midiendo.
+_Avoid_: juice, game feel, sensación
+
+**Audio**:
+La música de **Neon Drift** que suena durante un **Run** más los efectos de disparo, impacto, muerte y daño que genera el **Port**; se silencia con una tecla y la preferencia sobrevive al **Run**.
+_Avoid_: sonido, sfx, soundtrack
+
+## Alrededor de la partida
+
+**Menú**:
+La pantalla de entrada donde se elige el **Loadout** y se arranca un **Run**.
+_Avoid_: pantalla de inicio, lobby, title screen
+
+**Pausa**:
+El estado en que el **Run** se congela y se puede reanudar, volver al **Menú** o abrir los ajustes.
+_Avoid_: stop, freeze, break
+
+**Game Over**:
+La pantalla que cierra un **Run** con su resumen y las salidas al **Menú**, a la **Tienda** o a otro **Run**.
+_Avoid_: fin, derrota, muerte
+
+**Pantalla**:
+Cada una de las capas de interfaz que dominan la escena: **Menú**, **Run**, **Pausa**, **Level-up**, **Game Over** y **Tienda**. Solo una está activa a la vez.
+_Avoid_: escena, vista, escena de Phaser
+
+**Tienda**:
+La pantalla, entre **Runs**, donde se gastan **Monedas** en **Mejoras** permanentes.
+_Avoid_: store, mercado, bazar
+
+**Mejora**:
+Compra permanente de la **Tienda** sobre daño, velocidad, **Escudo**, recarga del **Escudo** o cadencia. Cada una tiene niveles y su precio se duplica por nivel.
+_Avoid_: upgrade permanente, perk, talento
+
+**Meta-progresión**:
+El avance que sobrevive a un **Run**: las **Monedas** guardadas y las **Mejoras** compradas. No cambia el **Core loop**, lo modula.
+_Avoid_: progresión, upgrades, save
+
+**Gate**:
+El conjunto de casos de Playwright que debe pasar para dar por bueno un cambio. Es la definición operativa de "funciona".
+_Avoid_: tests, CI, suite
+## Arte y presentación
+
+**Modelo**:
+
+El GLB que dibuja un actor —nave del **Jugador** o de un **Enemigo**— normalizado a la escala métrica y con la proa hacia +Z. Sale del Kenney Space Kit (CC0) y vive en `public/models/kenney/`.
+_Avoid_: mesh, sprite, prefab
+
+**Acento de facción**:
+
+La franja emisiva que distingue a cada bando en cámara cenital: cian el **Jugador**, magenta el **Chaser**, ámbar el **Shooter**, violeta el **Tank**. Se copia por instancia para que el flash de un golpe no encienda a los demás.
+_Avoid_: color de equipo, glow, tinte
+
+**Capa de render**:
+
+Lo que pasa después de la escena: IBL del HDRI, sombras, tone mapping ACES y bloom. Sin GPU se apaga sola y el juego dibuja directo, más feo pero jugable.
+_Avoid_: post-proceso, pipeline, efectos
+## Controles y ensenanza
+
+**Reticula**:
+
+El anillo dibujado sobre el piso en el punto de apuntado. Se cierra y cambia de color cuando el **Iman** engancha un **Enemigo**: es la parte visible de la asistencia.
+_Avoid_: crosshair, cursor, mira
+
+**Iman**:
+
+La asistencia de apuntado: si un **Enemigo** vivo cae dentro de un cono de 12 grados y del alcance del **Arma**, el apuntado se pega a el. Mueve el punto de apuntado, nunca la trayectoria del proyectil.
+_Avoid_: auto-aim, lock-on, aim assist
+
+**Auto-fire**:
+
+El disparo que sale sin apretar nada cuando hay un **Enemigo** a tiro. El click sigue forzando un disparo al vacio. Se apaga en Ajustes.
+_Avoid_: disparo automatico, trigger
+
+**Esquiva**:
+
+El impulso corto de **Espacio**: va en la direccion de la marcha, retrocede respecto del apuntado si el **Jugador** esta quieto y da 0.25 s de invulnerabilidad con cooldown. Nunca hace dano.
+_Avoid_: dash, dodge, roll
+
+**Amenaza**:
+
+Un **Enemigo** fuera de cuadro. La camara muestra un tercio de la **Arena**, asi que el borde anuncia por donde viene cada una.
+_Avoid_: indicador, off-screen marker
+
+**Objetivo**:
+
+Una de las tres misiones de la primera **Run** —moverse, matar tres, cambiar de **Arma**— que se tilda sola y no bloquea el bucle. No es una **Pantalla**.
+_Avoid_: tutorial, mision, quest
+**Cobertura:**
+
+La proteccion que da un **Pilar**: la bala muere contra el, para el **Jugador** y para los **Enemigos**. Sin esto el **Pilar** es decoracion y el Tirador pega a traves de la pared.
+_Avoid_: refugio, escudo de escenario, cover
+
+**Linea de Vision:**
+
+La trayectoria libre de **Pilares** entre un Tirador y el **Jugador**. Sin ella el Tirador no dispara: rodea buscando angulo. Se consulta con el radio del proyectil, no con un rayo fino.
+_Avoid_: visibilidad, aggro, rango visual
+
+**Mejora temporizada:**
+
+Una **Mejora de Nivel** con reloj de 15 a 30 s. Se ve en el HUD como ficha con barra que se agota; al vencer, el multiplicador vuelve a neutro.
+_Avoid_: buff, power-up temporal, efecto
+**Quemadura:**
+
+Estado que deja el **Lanzallamas** —su proyectil y su zona de fuego—: 3 s de dano por tick cada medio segundo. Deja al **Hostil** preparado para la **Combustion**.
+_Avoid_: ignicion, fuego activo, sangrado
+
+**Electrificado:**
+
+Estado que deja el arma **Eléctrico**: 2,5 s en los que todo el dano que recibe el **Hostil** sube un 20%. Habilita el **Arco en Cadena**.
+_Avoid_: shockeado, paralizado, electrocutado
+
+**Combustion:**
+
+Detonacion en area (2,3 m) que dispara un **detonador** —Plasma, Pulse o Granada— al pegarle a un **Hostil** con **Quemadura**. Tiene cooldown propio.
+_Avoid_: explosion ignea, sobrecarga termica
+
+**Arco en Cadena:**
+
+Descarga que salta desde un **Hostil** **Electrificado** hacia los dos mas cercanos dentro de 6 m, con el 55% del dano del golpe. Se ve como un rayo.
+_Avoid_: rayo rebotante, chispa
+
+**Detonador:**
+
+Un **Arma** que no deja estado y cobra el que ya tiene el **Hostil**: Plasma, Pulse y Granada.
+_Avoid_: arma cinetica, arma secundaria
+**Elite:**
+
+Variante superior de un **Hostil** que encabeza cada **Horda** desde la tercera **Oleada**: 2,4x de vida, 1,3x de daño, más grande y con un anillo ámbar en el piso. Su variante —veloz, ráfaga o blindada— cambia cómo se juega contra ella.
+_Avoid_: mini-jefe, campeón, jefe
+
+**Horda:**
+
+El asalto periódico de la **Oleada**, con un perfil propio por ciclo: Enjambre (casi todos Perseguidores), Fuego Cruzado (Tiradores) o Escolta (con Tanque). El HUD lo anuncia mientras dura.
+_Avoid_: emboscada, enjambre, boss wave
+
+**Telégrafo:**
+
+El anillo que crece en el punto exacto donde va a entrar un **Hostil**, medio segundo antes. Mientras se ve, el enemigo todavía no existe: un aviso pendiente no puede golpear.
+_Avoid_: aviso, indicador, alerta
+**Racha:**
+
+Cadena de bajas con ventana de 4 s que multiplica los Creditos recogidos (×1 a ×3 según el escalón). Se pierde entera si el daño llega a la **Vida** y baja un solo escalón si lo absorbe el **Escudo**.
+_Avoid_: combo, cadena de bajas, multiplicador de score
+
+**Esquive al Límite:**
+
+Rozar un **Hostil** durante la **Esquiva**: devuelve parte del cooldown, da 6 de **Escudo** y estira la ventana de la **Racha**. Se cobra una sola vez por Esquiva.
+_Avoid_: parry, perfect dodge, graze
+
+**Hot-Swap:**
+
+El relevo de **Arma**: el primer disparo después de cambiar pega un 35% más. Tiene su propia espera, así que no se puede abusar del cambio.
+_Avoid_: quick-switch, recarga rápida
+
+**Botín de Arena:**
+
+Objeto físico que cae donde muere un **Hostil** —**Créditos**, **Célula de Reparación** o **Cápsula Overdrive**—, se atrae desde 3,75 m y se recoge al pisarlo. Los **Créditos** se multiplican por la **Racha** al recogerse.
+_Avoid_: loot automático, drop invisible
+
+**Célula de Reparación:**
+
+Pieza del **Botín de Arena** que devuelve 15 de **Vida**, más probable cuando el **Jugador** está por debajo de la mitad.
+_Avoid_: poción, botiquín, corazón
+
+**Cápsula Overdrive:**
+
+Pieza rara del **Botín de Arena** (garantizada en **Élites**) que da 15 s con más cadencia y más daño, y se ve como una ficha más en el HUD.
+_Avoid_: power-up de nivel, buff permanente
+
+**Evolución de Arma:**
+
+Transformación permanente y exclusiva de un **Arma** del **Loadout**, ofrecida en la **Subida de Nivel** desde el nivel 3 en lugar de una carta. Hay dos por Arma y no se repiten.
+_Avoid_: mejora suprema, despertar, tier 2

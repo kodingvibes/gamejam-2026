@@ -1,0 +1,219 @@
+import "./ui.css";
+import type { RunSnapshot } from "../core/RunState";
+import { el, mount, setText, setWidthPercent, stack, withId } from "./dom";
+
+export interface HudActions {
+  onSwapWeapon(): void;
+  onToggleMute(): void;
+}
+
+/** Piso del pico de cooldown: evita dividir por cero en la primera espera. */
+const COOLDOWN_PEAK_MIN = 0.05;
+/** Por frame: el pico viejo se olvida y la barra no queda clavada. */
+const COOLDOWN_PEAK_DECAY = 0.99;
+/** Ranuras de arma del loadout. */
+const SLOT_COUNT = 2;
+/** Fichas de Mejora temporizada que se muestran a la vez. */
+const BUFF_SLOTS = 4;
+/** Debajo de esta fraccion la ficha avisa que se esta apagando. */
+const BUFF_EXPIRING_RATIO = 0.25;
+
+/** Porcentaje 0-100 de value sobre max, tolerante a max 0. */
+function percent(value: number, max: number): number {
+  if (!(max > 0)) return 0;
+  return Math.min(100, Math.max(0, (value / max) * 100));
+}
+
+/** Barra con su relleno: devuelve el track y el nodo que se mueve. */
+function bar(fillId: string, fillClass: string, trackClass = ""): [HTMLElement, HTMLElement] {
+  const track = el("div", ("hud-bar " + trackClass).trim());
+  const fill = withId("div", fillId, "hud-fill " + fillClass);
+  track.append(fill);
+  return [track, fill];
+}
+
+/**
+ * Capa de informacion de un Run. Todo se lee de un vistazo con la camara al
+ * centro, asi que cada bloque vive en una esquina: vida y escudo arriba a la
+ * izquierda, contadores arriba a la derecha, armas abajo a la izquierda y el
+ * estado de audio abajo a la derecha. Nada tapa al Jugador.
+ */
+export class Hud {
+  private readonly hpFill: HTMLElement;
+  private readonly shieldFill: HTMLElement;
+  private readonly hpText: HTMLElement;
+  private readonly xpFill: HTMLElement;
+  private readonly xpText: HTMLElement;
+  private readonly coins: HTMLElement;
+  private readonly wave: HTMLElement;
+  private readonly kills: HTMLElement;
+  private readonly level: HTMLElement;
+  private readonly audio: HTMLButtonElement;
+  private readonly slots: HTMLButtonElement[] = [];
+  private readonly slotNames: HTMLElement[] = [];
+  private readonly slotCooldowns: HTMLElement[] = [];
+  /** Cooldown maximo visto por ranura: la barra se escala contra el. */
+  private readonly cooldownPeaks: number[] = [];
+  private readonly buffRows: Array<{ root: HTMLElement; fill: HTMLElement; name: HTMLElement }> = [];
+  private readonly horde: HTMLElement;
+  private readonly combo: HTMLElement;
+
+  constructor(actions: HudActions) {
+    const root = withId("div", "hud");
+
+    const [hpTrack, hpFill] = bar("hud-hp", "hud-fill--hp");
+    const hpText = withId("span", "hud-hp-text", "hud-value");
+    const [shieldTrack, shieldFill] = bar("hud-shield", "hud-fill--shield", "hud-bar--thin");
+    const status = stack(
+      "hud-panel hud-panel--status",
+      stack("hud-metric", el("span", "hud-label", "Integridad"), hpTrack, hpText),
+      stack("hud-metric", el("span", "hud-label", "Escudo"), shieldTrack),
+    );
+    // Fichas de Mejora temporizada: bajo la vida, donde no tapan al Jugador. Solo
+    // aparecen las que tienen reloj; las permanentes no tienen nada que contar.
+    const buffs = withId("div", "hud-buffs", "hud-buffs");
+    for (let index = 0; index < BUFF_SLOTS; index++) {
+      const name = el("span", "hud-buff-name");
+      const fill = el("div", "hud-buff-fill");
+      const track = el("div", "hud-buff-bar");
+      track.append(fill);
+      const row = el("div", "hud-buff");
+      row.hidden = true;
+      row.append(name, track);
+      buffs.append(row);
+      this.buffRows.push({ root: row, fill, name });
+    }
+    const topLeft = stack("hud-corner hud-corner--tl", status, buffs);
+
+    const wave = withId("span", "hud-wave", "hud-number");
+    const kills = withId("span", "hud-kills", "hud-number");
+    const coins = withId("span", "hud-coins", "hud-number");
+    const level = withId("span", "hud-level", "hud-number");
+    const [xpTrack, xpFill] = bar("hud-xp", "hud-fill--xp", "hud-bar--thin");
+    const xpText = withId("span", "hud-xp-text");
+    const horde = withId("span", "hud-horde", "hud-horde");
+    horde.hidden = true;
+    const combo = withId("span", "hud-combo", "hud-combo");
+    combo.hidden = true;
+    const counters = stack(
+      "hud-row hud-row--counters",
+      stack("hud-panel hud-panel--counter", el("span", "hud-label", "Oleada"), wave),
+      stack("hud-panel hud-panel--counter", el("span", "hud-label", "Bajas"), kills),
+      stack("hud-panel hud-panel--counter hud-panel--coins", el("span", "hud-label", "Monedas"), coins),
+    );
+    const levelBlock = stack(
+      "hud-panel hud-panel--level",
+      stack("hud-row hud-row--between", el("span", "hud-label", "Nivel"), level),
+      xpTrack,
+      stack("hud-row hud-row--between", el("span", "hud-label", "XP"), xpText),
+    );
+    const topRight = stack("hud-corner hud-corner--tr", counters, horde, combo, levelBlock);
+
+    const slots = el("div", "hud-slots");
+    for (let index = 0; index < SLOT_COUNT; index++) {
+      const name = el("span", "hud-slot-name", "Ranura libre");
+      const cooldown = el("span", "cooldown");
+      const ready = el("span", "hud-slot-cd");
+      ready.append(cooldown);
+      const slot = withId("button", "hud-slot-" + index, "hud-slot");
+      slot.type = "button";
+      slot.title = "Q cambia de arma";
+      slot.append(el("span", "hud-slot-key", String(index + 1)), name, ready);
+      slot.addEventListener("click", () => actions.onSwapWeapon());
+      slots.append(slot);
+      this.slots.push(slot);
+      this.slotNames.push(name);
+      this.slotCooldowns.push(cooldown);
+      this.cooldownPeaks.push(COOLDOWN_PEAK_MIN);
+    }
+    const bottomLeft = stack("hud-corner hud-corner--bl", slots);
+
+    const audio = withId("button", "hud-audio", "hud-audio");
+    audio.type = "button";
+    audio.textContent = "M sonido on";
+    audio.title = "M silencia la musica y los efectos";
+    audio.addEventListener("click", () => actions.onToggleMute());
+    const bottomRight = stack("hud-corner hud-corner--br", audio);
+
+    root.append(topLeft, topRight, bottomLeft, bottomRight);
+    mount(root);
+
+    this.hpFill = hpFill;
+    this.shieldFill = shieldFill;
+    this.hpText = hpText;
+    this.xpFill = xpFill;
+    this.xpText = xpText;
+    this.coins = coins;
+    this.wave = wave;
+    this.kills = kills;
+    this.level = level;
+    this.audio = audio;
+    this.horde = horde;
+    this.combo = combo;
+  }
+
+  update(snapshot: RunSnapshot): void {
+    setWidthPercent(this.hpFill, percent(snapshot.hp, snapshot.maxHp));
+    setWidthPercent(this.shieldFill, percent(snapshot.shield, snapshot.maxShield));
+    setText(this.hpText, Math.max(0, Math.ceil(snapshot.hp)) + " / " + snapshot.maxHp);
+    setWidthPercent(this.xpFill, percent(snapshot.xp, snapshot.xpNeeded));
+    setText(this.xpText, snapshot.xp + " / " + snapshot.xpNeeded);
+    setText(this.wave, String(snapshot.wave));
+    setText(this.kills, String(snapshot.kills));
+    setText(this.coins, String(snapshot.coins));
+    setText(this.level, String(snapshot.level));
+    this.updateSlot(0, snapshot);
+    this.updateSlot(1, snapshot);
+    this.updateBuffs(snapshot);
+    // El perfil de la Horda se anuncia mientras dura: explica por que llegan todos iguales.
+    this.horde.hidden = snapshot.horde === null;
+    if (snapshot.horde !== null) setText(this.horde, "Horda · " + snapshot.horde);
+    // La Racha se ve solo cuando multiplica: en x1 no hay nada que contar.
+    this.combo.hidden = snapshot.comboMultiplier <= 1;
+    if (snapshot.comboMultiplier > 1) {
+      setText(this.combo, "Racha ×" + snapshot.comboMultiplier.toFixed(1) + " · " + snapshot.combo);
+    }
+  }
+
+  setAudio(muted: boolean): void {
+    setText(this.audio, muted ? "M sonido off" : "M sonido on");
+    this.audio.setAttribute("aria-pressed", muted ? "true" : "false");
+    this.audio.classList.toggle("is-muted", muted);
+  }
+
+  /**
+   * Fichas de Mejora temporizada con su barra restante. Una Mejora que se apaga sin
+   * aviso se lee como que el arma fallo, asi que el aviso es parte del sistema.
+   */
+  private updateBuffs(snapshot: RunSnapshot): void {
+    const active = snapshot.buffs;
+    for (let index = 0; index < this.buffRows.length; index += 1) {
+      const row = this.buffRows[index];
+      const buff = active[index];
+      row.root.hidden = buff === undefined;
+      if (buff === undefined) continue;
+      const ratio = buff.duration > 0 ? buff.remaining / buff.duration : 0;
+      setText(row.name, buff.name);
+      // La barra se vacia a medida que queda menos: es tiempo que se agota, no trabajo hecho.
+      setWidthPercent(row.fill, Math.min(100, Math.max(0, ratio * 100)));
+      row.root.classList.toggle("is-expiring", ratio <= BUFF_EXPIRING_RATIO);
+    }
+  }
+
+  private updateSlot(index: 0 | 1, snapshot: RunSnapshot): void {
+    const weapon = snapshot.weapons[index];
+    const remaining = Math.max(0, weapon.cooldown);
+    const peak = Math.max(
+      COOLDOWN_PEAK_MIN,
+      this.cooldownPeaks[index] * COOLDOWN_PEAK_DECAY,
+      remaining,
+    );
+    this.cooldownPeaks[index] = peak;
+    const empty = weapon.name === "";
+    setText(this.slotNames[index], empty ? "Ranura libre" : weapon.name);
+    setWidthPercent(this.slotCooldowns[index], remaining === 0 ? 0 : (remaining / peak) * 100);
+    const slot = this.slots[index];
+    slot.classList.toggle("active", snapshot.activeWeapon === index);
+    slot.classList.toggle("empty", empty);
+  }
+}
