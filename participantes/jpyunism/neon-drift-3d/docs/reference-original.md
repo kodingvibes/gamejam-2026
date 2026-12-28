@@ -6,7 +6,7 @@ El objetivo es replicar el contenido en el Port 3D (`neon-drift-3d`), no copiar 
 
 El juego creció mucho desde la versión anterior de este documento (30 archivos, 5 972 líneas). Lo marcado con **#85** o **#87** cambió en esas dos PRs — commits `4f45a71` y `150b742` —; lo no marcado sigue como estaba. Los ADR de `docs/adr/` (`0001` cobertura y rebote, `0002` mejoras permanentes vs botín, `0003` Drift Dash y sinergias) son la justificación de esos cambios y conviene leerlos antes de proponer alternativas.
 
-> **Aviso transversal (corregido) — `src/core/Constants.ts` sí es hoy la fuente del tuning de gameplay.** El archivo pasó de 366 a **678 líneas y 35 bloques**, y lo importan **40 archivos** de `src/`. De esos bloques, 26 tienen consumidores reales (`PLAYER`, `INPUT`, `DRIFT`, `ENEMY`, `WEAPON`, `ELEMENTAL`, `HOT_SWAP`, `KNOCKBACK`, `REBOUND`, `LOS`, `MAP`, `WAVE`, `ELITE`, `STEERING`, `LEVEL_UP`, `EVOLUTION`, `PICKUP`, `OVERDRIVE`, `COMBO`, `META`, `GAME_OVER`, `SETTINGS`, `PAUSE`, `CAMERA`, `FX`, `COLOR`). Lo que **sigue sin usarse** son los bloques de presentación y audio —`AUDIO` (`:392`), `HUD` (`:402`), `MENU` (`:455`), `POWERUP_SELECT` (`:524`), `GRID` (`:580`), `COIN_DROP` (`:588`), `TRAIL` (`:596`)— y algunas claves sueltas dentro de bloques usados: `WAVE.DIFFICULTY_WAVE_CAP`, `WAVE.DIFFICULTY_MULTIPLIER_PER_WAVE`, `WAVE.HORDE_MIXED_MIN/MAX`, `WAVE.HORDE_TANK_COUNT`, `WAVE.SPAWN_INTERVAL_MIN_MS`, `REBOUND.BASE_BOUNCES` y `REBOUND.BASE_PIERCES`. La UI sigue con números propios por tema. Regla para el Port: tomar los números de este informe (salen de la lógica ejecutable), no de un bloque marcado como muerto.
+> **Aviso transversal (corregido) — `src/core/Constants.ts` sí es hoy la fuente del tuning de gameplay.** El archivo pasó de 366 a **678 líneas y 35 bloques**, y lo importan **38 archivos** de `src/`. De esos bloques, 28 tienen consumidores reales (`GAME`, `LAYOUT`, `PLAYER`, `INPUT`, `DRIFT`, `ENEMY`, `WEAPON`, `ELEMENTAL`, `HOT_SWAP`, `KNOCKBACK`, `REBOUND`, `LOS`, `MAP`, `WAVE`, `ELITE`, `STEERING`, `LEVEL_UP`, `EVOLUTION`, `PICKUP`, `OVERDRIVE`, `COMBO`, `META`, `GAME_OVER`, `SETTINGS`, `PAUSE`, `CAMERA`, `FX`, `COLOR`). Lo que **sigue sin usarse** son los bloques de presentación y audio —`AUDIO` (`:392`), `HUD` (`:402`), `MENU` (`:455`), `POWERUP_SELECT` (`:524`), `GRID` (`:580`), `COIN_DROP` (`:588`), `TRAIL` (`:596`)— y algunas claves sueltas dentro de bloques usados: `WAVE.DIFFICULTY_WAVE_CAP`, `WAVE.DIFFICULTY_MULTIPLIER_PER_WAVE`, `WAVE.HORDE_MIXED_MIN/MAX`, `WAVE.HORDE_TANK_COUNT`, `WAVE.SPAWN_INTERVAL_MIN_MS`, `REBOUND.BASE_BOUNCES` y `REBOUND.BASE_PIERCES`. La UI sigue con números propios por tema. Regla para el Port: tomar los números de este informe (salen de la lógica ejecutable), no de un bloque marcado como muerto.
 
 ---
 
@@ -71,7 +71,7 @@ Tres arquetipos sobre una base común `Enemy` (`src/entities/Enemy.ts:31`), que 
 
 Base `Weapon` (`src/weapons/Weapon.ts:151-195`): `id`, `name`, `defaultDamage`, `damage`, `cooldown`, `range`, `knockback`, `lastFiredAt`; `canFire(time)` compara contra `cooldown` (`:180-182`); `fire(scene, x, y, angle, modifiers)` es abstracto (`:184-190`). Daño y cadencia son mutables: la meta-progresión y las Mejoras los recalculan en runtime desde una base inmutable capturada con `capturePowerUpBases()` (`src/entities/Player.ts:262-308`). El daño mostrado en el menú se deriva de `Constants.ts` con `computeWeaponDisplayDps()` (`src/weapons/Weapon.ts:45-68`).
 
-El jugador lleva **exactamente dos armas** y alterna con Q, con 1/2 o con la rueda (`src/scenes/GameScene.ts:405-432`). `tryFire()` dispara el arma activa si `canFire`, aplica los modificadores de Hot-Swap, el flag de Triple Abanico y Prisma de Disparo, y sintetiza el SFX (`src/entities/Player.ts:371-405`). No hay munición, recarga ni sobrecalentamiento: solo cadencia.
+El jugador lleva **exactamente dos armas** y alterna con Q, con 1/2 o con la rueda (`src/scenes/GameScene.ts:405-432`). La invariante de dos vive en `MenuScene.REQUIRED_PICKS` y en el payload del Game Over: `GameScene.init()` y `Player.equip()` aceptan cualquier array, y `switchWeapon()` solo alterna los índices 0 y 1. `tryFire()` dispara el arma activa si `canFire`, aplica los modificadores de Hot-Swap, el flag de Triple Abanico y Prisma de Disparo, y sintetiza el SFX (`src/entities/Player.ts:371-405`). No hay munición, recarga ni sobrecalentamiento: solo cadencia.
 
 **Plasma** (`src/weapons/PlasmaGun.ts`): proyectil cyan rápido, daño 26, 260 ms, 620 px/s, alcance 460. Es el arma de referencia y el fallback del factory (`src/scenes/GameScene.ts:207-222`).
 
@@ -331,7 +331,7 @@ Dos estados imprimen y el resto detona. `getWeaponElementalRole()` clasifica Lan
 
 **MenuScene** (`src/scenes/MenuScene.ts`): música de menú en cross-fade de 1000 ms (`:134`), cinco tarjetas de arma con DPS calculado de `Constants.ts` (`:30-82`), selección de exactamente dos (`REQUIRED_PICKS = 2`, `:92`) con Enter o clic arrancando `GameScene` con `{weaponIds}` (`:1964-1965`), panel de ajustes con ESC (`:1742-1762`) y pie `MEJOR RACHA: OLEADA n · s · PARTIDAS: n` (`:636`).
 
-**GameScene** (`src/scenes/GameScene.ts`): `init()` recibe `weaponIds` antes de `create()` (`:196-200`), con default Plasma+Pulse (`:127`). `create()` genera texturas por tema, construye mapa y grilla, crea al jugador con glow, arranca la cámara con `startFollow(player, true, 0.1, 0.1)`, elige uno de los 4 temas de batalla, crea los grupos (80 enemigos / 60 proyectiles / 30 enemigos), cablea colisiones, `WaveManager`, `LevelUpManager`, botín, input de teclado y ratón, controles táctiles, HUD y overlays (`:224-506`). `update()` resuelve movimiento y mira, dash, disparo (auto en táctil por deflexión del stick derecho, puntero en escritorio), enemigos, culling de proyectiles, botín, look-ahead de cámara y HUD (`:2118-2269`). ESC congela `time`, `anims` y `physics.world` y monta el overlay de pausa con botón Resume y el panel de ajustes (`:1998-2116`).
+**GameScene** (`src/scenes/GameScene.ts`): `init()` recibe `weaponIds` antes de `create()` (`:196-200`), con default Plasma+Pulse (`:127`). `create()` genera texturas por tema, construye mapa y grilla, crea al jugador con glow, arranca la cámara con `startFollow(player, true, 0.1, 0.1)`, elige una de las cuatro pistas de música de batalla, crea los grupos (80 enemigos / 60 proyectiles / 30 enemigos), cablea colisiones, `WaveManager`, `LevelUpManager`, botín, input de teclado y ratón, controles táctiles, HUD y overlays (`:224-506`). `update()` resuelve movimiento y mira, dash, disparo (auto en táctil por deflexión del stick derecho, puntero en escritorio), enemigos, culling de proyectiles, botín, look-ahead de cámara y HUD (`:2118-2269`). ESC congela `time`, `anims` y `physics.world` y monta el overlay de pausa con botón Resume y el panel de ajustes (`:1998-2116`).
 
 **GameOverScene** (`src/scenes/GameOverScene.ts`): recibe `{runCoins, waveReached, levelReached, weaponIds, timeSec, kills}` (`:16-19`, `src/scenes/GameScene.ts:1950-1957`), muestra TIEMPO / OLEADA / NIVEL / ABATIDOS, el récord personal y los atajos `[R]`, `[M]`, `[S]` (`:248-312`). R reinicia **con el mismo loadout** (`:798`), M vuelve al menú, S abre la tienda. La música de batalla sobrevive porque `GameScene` la suelta con `detach()` antes de cambiar de escena (`src/scenes/GameScene.ts:1944`).
 
@@ -403,11 +403,11 @@ Dos capas independientes: **música** con `AudioManager` sobre el `SoundManager`
 
 ## 14. Presentación: temas, VFX y ajustes (#85/#87)
 
-**Tres temas visuales** — Synthwave, Neon Noir y Comic Juice — en `src/core/Theme.ts:98-290`, persistidos en `localStorage` bajo **`neon-drift:theme`** (`:290`). Cambiar de tema repinta la escena en vivo, sin reiniciar la Incursión: texturas, tintes, grilla, HUD y botín se reconstruyen (`src/scenes/GameScene.ts:1277-1358`). `VISUAL_TOKENS` expone los roles de color/tipografía del tema activo para que la UI no cablee colores (`src/ui/VisualTokens.ts:12-52`).
+**Tres temas visuales** — Synthwave, Neon Noir y Comic Juice — en `src/core/Theme.ts:98-288`, persistidos en `localStorage` bajo **`neon-drift:theme`** (`:290`). Cambiar de tema repinta la escena en vivo, sin reiniciar la Incursión: texturas, tintes, grilla, HUD y botín se reconstruyen (`src/scenes/GameScene.ts:1277-1358`). `VISUAL_TOKENS` expone los roles de color/tipografía del tema activo para que la UI no cablee colores (`src/ui/VisualTokens.ts:12-52`).
 
 **Overlay de pantalla.** `ScreenFx` dibuja un único `Image` con CanvasTexture por tema: scanlines + viñeta en Synthwave, grano fino en Noir, halftone en Comic (`src/ui/ScreenFx.ts:10-65`).
 
-**Feedback de combate.** `CombatVfx` acumula partículas, destellos y etiquetas flotantes con **techos duros** para que el disparo sostenido no infle la lista de objetos: 80 partículas, 8 etiquetas, flash de 60 ms (`src/systems/CombatVfx.ts:12-302`, `src/core/Constants.ts:627-649`). El juego agrega hit-stop de 30 ms con recorte de 220 ms y sacudida de cámara, ambos **desactivables** (`src/scenes/GameScene.ts:1773-1788`, `:1906-1912`).
+**Feedback de combate.** `CombatVfx` acumula partículas, destellos y etiquetas flotantes con **techos duros** para que el disparo sostenido no infle la lista de objetos: 80 partículas, 8 etiquetas, flash de 60 ms (`src/systems/CombatVfx.ts:12-302`, `src/core/Constants.ts:627-649`). El juego agrega hit-stop de 30 ms con recorte de 220 ms y sacudida de cámara, ambos **desactivables** (`src/scenes/GameScene.ts:1773-1788`, `:1906-1912`). El mismo ajuste de sacudida apaga además el hit-stop y el look-ahead de la cámara (`:1777`, `:2239`): no es solo sacudida.
 
 **Ajustes.** `SettingsStore` persiste `{screenShake}` en **`neon-drift:settings`** y arranca apagado si el sistema pide movimiento reducido (`src/systems/SettingsStore.ts:24-41`, `src/core/Constants.ts:549-551`). El panel lo togglea con clic o con la tecla T (`src/ui/SettingsPanel.ts:285-315`).
 
@@ -415,7 +415,7 @@ Dos capas independientes: **música** con `AudioManager` sobre el `SoundManager`
 
 | Elemento | Valor | Ref |
 |---|---|---|
-| Temas | 3 (synthwave, noir, comic) | `src/core/Theme.ts:98-290` |
+| Temas | 3 (synthwave, noir, comic) | `src/core/Theme.ts:98-288` |
 | Clave del tema | `neon-drift:theme` | `:290` |
 | Clave de ajustes | `neon-drift:settings` | `src/core/Constants.ts:550` |
 | Sacudida por defecto | sí, salvo `prefers-reduced-motion` | `src/systems/SettingsStore.ts:35-41` |
@@ -444,7 +444,7 @@ Dos capas independientes: **música** con `AudioManager` sobre el `SoundManager`
 | Lo que decía este documento | Lo que hace el código hoy | Ref |
 |---|---|---|
 | 30 archivos / 5 972 líneas | 59 archivos / 17 437 líneas | `find` + `wc -l` |
-| `Constants.ts` no es la fuente real de tuning; solo se importan `GAME` y `LAYOUT` | 678 líneas, 35 bloques, importado por 40 archivos; la UI sí queda fuera | §Aviso |
+| `Constants.ts` no es la fuente real de tuning; solo se importan `GAME` y `LAYOUT` | 678 líneas, 35 bloques, importado por 38 archivos; la UI sí queda fuera | §Aviso |
 | Los proyectiles no colisionan con Pilares ni muros | Rebotan o terminan; los del Tirador se destruyen | `src/scenes/GameScene.ts:639-658` |
 | El daño del proyectil enemigo está hardcodeado en 8 | Sale de `ENEMY.SHOOTER_PROJECTILE_DAMAGE` | `src/scenes/GameScene.ts:343` |
 | `difficultyMultiplier` se calcula y nadie lo lee; el goteo nunca se acelera | Se aplican HP y velocidad por enemigo y el intervalo se reprograma en cada spawn | `src/systems/WaveManager.ts:104-117`, `:246-249` |

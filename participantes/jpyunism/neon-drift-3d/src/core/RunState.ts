@@ -12,10 +12,14 @@ export interface WeaponSlotSnapshot {
 export interface BuffSnapshot {
   id: string;
   name: string;
-  /** Segundos que le quedan. */
+  /** Segundos que le quedan, o el rango si es una Mejora Permanente. */
   remaining: number;
-  /** Segundos que duraba al tomarla: la barra se escala contra esto. */
+  /** Segundos que duraba al tomarla, o el tope de rango: la barra se escala contra esto. */
   duration: number;
+  /** Rango actual cuando es una Mejora Permanente. */
+  rank?: number;
+  /** Tope de rango de esa Mejora. */
+  maxRank?: number;
 }
 
 export interface RunSnapshot {
@@ -49,6 +53,14 @@ export interface RunSnapshot {
   comboMultiplier: number;
   /** Segundos que le quedan a la ventana de la cadena. */
   comboRemaining: number;
+  /** Segundos que le faltan a la Esquiva para volver a estar lista. */
+  dashRemaining: number;
+  /** Cooldown total de la Esquiva: la barra se escala contra esto. */
+  dashCooldown: number;
+  /** Segundos que le faltan al relevo de Arma (Hot-Swap) para volver a estar listo. */
+  swapRemaining: number;
+  /** Cooldown total del relevo: la barra se escala contra esto. */
+  swapCooldown: number;
 }
 
 export class RunState {
@@ -80,6 +92,11 @@ export class RunState {
   combo = 0;
   comboMultiplier = 1;
   comboRemaining = 0;
+  /** Movilidad en espera: sin verlo, el Jugador no sabe cuando puede salir del cerco. */
+  dashRemaining = 0;
+  dashCooldown: number = PLAYER.dashCooldown;
+  swapRemaining = 0;
+  swapCooldown: number = COMBO.hotSwapCooldown;
 
   /** Segundos desde el ultimo golpe: gatea la recarga del escudo. */
   private sinceDamage: number = PLAYER.shieldRegenDelay;
@@ -214,11 +231,17 @@ export class RunState {
       combo: this.combo,
       comboMultiplier: this.comboMultiplier,
       comboRemaining: this.comboRemaining,
+      dashRemaining: this.dashRemaining,
+      dashCooldown: this.dashCooldown,
+      swapRemaining: this.swapRemaining,
+      swapCooldown: this.swapCooldown,
       buffs: this.buffs.map((buff) => ({
         id: buff.id,
         name: buff.name,
         remaining: buff.remaining,
         duration: buff.duration,
+        rank: buff.rank,
+        maxRank: buff.maxRank,
       })),
     };
   }
@@ -248,6 +271,8 @@ export class RunState {
     this.combo = 0;
     this.comboMultiplier = 1;
     this.comboRemaining = 0;
+    this.dashRemaining = 0;
+    this.swapRemaining = 0;
     this.weapons = [
       { name: this.weapons[0].name, cooldown: 0 },
       { name: this.weapons[1].name, cooldown: 0 },

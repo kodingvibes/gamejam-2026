@@ -13,8 +13,8 @@ export { Enemy, ENEMY_FX } from "./EnemyBase";
 export type { EnemyStepContext } from "./EnemyBase";
 
 /**
- * Crea el arquetipo pedido. statScale es el escalado por oleada y multiplica vida y
- * dano; la vida arranca llena.
+ * Crea el arquetipo pedido. hpScale y damageScale escalan vida y dano por Oleada, y
+ * speedScale la velocidad; la vida arranca llena.
  */
 export function createEnemy(
   kind: EnemyKind,
@@ -22,15 +22,17 @@ export function createEnemy(
   physics: Physics,
   x: number,
   z: number,
-  statScale = 1,
+  hpScale = 1,
+  damageScale = 1,
+  speedScale = 1,
 ): Enemy {
   switch (kind) {
     case "chaser":
-      return new Chaser(scene, physics, x, z, statScale);
+      return new Chaser(scene, physics, x, z, hpScale, damageScale, speedScale);
     case "shooter":
-      return new Shooter(scene, physics, x, z, statScale);
+      return new Shooter(scene, physics, x, z, hpScale, damageScale, speedScale);
     case "tank":
-      return new Tank(scene, physics, x, z, statScale);
+      return new Tank(scene, physics, x, z, hpScale, damageScale, speedScale);
     default: {
       const unknown: never = kind;
       throw new Error(`Arquetipo de enemigo desconocido: ${String(unknown)}`);

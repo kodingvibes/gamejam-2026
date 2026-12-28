@@ -162,20 +162,103 @@ export const WEAPON_ORDER: readonly WeaponId[] = ["plasma", "pulse", "grenade", 
 /** Loadout cuando nada mas lo define: el mismo default que el original. */
 export const DEFAULT_LOADOUT: readonly [WeaponId, WeaponId] = ["plasma", "pulse"];
 
-/** Catalogo de mejoras entre oleadas: 3 de 9, como el original. */
-export const POWERUPS = [
-  { id: "speed-boost", name: "Overclock", blurb: "+15% de velocidad de movimiento por 30 s." },
-  { id: "damage-boost", name: "Damage Amp", blurb: "+20% de dano de las armas por 30 s." },
-  { id: "cadence-boost", name: "Cadence Boost", blurb: "+30% de cadencia por 30 s." },
-  { id: "shield-boost", name: "Shield Surge", blurb: "+50 de escudo maximo, lleno, por 30 s." },
-  { id: "bouncing-shots", name: "Bouncing Rounds", blurb: "Los tiros rebotan una vez. Permanente." },
-  { id: "triple-shot", name: "Triple Shot", blurb: "Abanico de tres tiros por 15 s." },
-  { id: "temp-shield", name: "Temp Shield", blurb: "Absorbe un golpe entero por 30 s." },
-  { id: "explosion-on-kill", name: "Chain Reaction", blurb: "Los enemigos explotan al morir por 30 s." },
-  { id: "piercing-shots", name: "Piercing Rounds", blurb: "Las balas atraviesan enemigos por 15 s." },
+/**
+ * Catalogo de Mejoras Permanentes: las doce del original (ADR 0019). Duran la Run, se
+ * acumulan por rangos y cada una tiene tope. Los numeros son los del original a escala,
+ * salvo el iman, que va en metros porque el Port mide en metros.
+ */
+export const RUNBUILD = [
+  {
+    id: "kinetic-amp",
+    name: "Amplificador Cinetico",
+    blurb: "+18% de dano de las Armas por rango.",
+    maxRank: 3,
+    damageMul: 1.18,
+  },
+  {
+    id: "cadence-servos",
+    name: "Servos de Cadencia",
+    blurb: "-14% de enfriamiento de las Armas por rango.",
+    maxRank: 3,
+    cadenceMul: 0.86,
+  },
+  {
+    id: "neon-thrusters",
+    name: "Propulsores Neon",
+    blurb: "+12% de velocidad de movimiento por rango.",
+    maxRank: 3,
+    speedMul: 1.12,
+  },
+  {
+    id: "aegis-capacitor",
+    name: "Condensador Aegis",
+    blurb: "+30 de Escudo maximo y +20% de recarga por rango.",
+    maxRank: 3,
+    shieldBonus: 30,
+    regenMul: 0.8,
+  },
+  {
+    id: "magnet-field",
+    name: "Campo Magnetico",
+    blurb: "+2,3 m de iman y +15% de valor de Creditos por rango.",
+    maxRank: 2,
+    magnetBonus: 2.3,
+    creditsMul: 1.15,
+  },
+  {
+    id: "vector-bounce",
+    name: "Rebote Vectorial",
+    blurb: "+1 rebote por Proyectil y por rango.",
+    maxRank: 2,
+    bounce: 1,
+  },
+  {
+    id: "piercing-core",
+    name: "Nucleo Perforante",
+    blurb: "+1 perforacion por Proyectil y por rango.",
+    maxRank: 2,
+    pierce: 1,
+  },
+  {
+    id: "split-prism",
+    name: "Prisma de Disparo",
+    blurb: "+2 Proyectiles laterales por disparo.",
+    maxRank: 1,
+    sideShots: 2,
+  },
+  {
+    id: "chain-detonation",
+    name: "Reaccion en Cadena",
+    blurb: "Un Hostil que muere estalla: 2 m y 14 de dano.",
+    maxRank: 1,
+    deathBlastRadius: 2,
+    deathBlastDamage: 14,
+  },
+  {
+    id: "phase-wake",
+    name: "Estela de Fase",
+    blurb: "La Esquiva deja tres nodos electricos que Electrifican.",
+    maxRank: 1,
+    phaseWake: 3,
+  },
+  {
+    id: "swap-turbine",
+    name: "Turbina de Relevo",
+    blurb: "Relevar devuelve 10 de Escudo y -25% del cooldown de la Esquiva.",
+    maxRank: 2,
+    swapShield: 10,
+    swapDriftMul: 0.75,
+  },
+  {
+    id: "elemental-catalyst",
+    name: "Catalizador Elemental",
+    blurb: "+35% de Combustion y +1 objetivo de Arco en Cadena.",
+    maxRank: 1,
+    catalyst: 1,
+  },
 ] as const;
 
-export type PowerUpId = (typeof POWERUPS)[number]["id"];
+export type PowerUpId = (typeof RUNBUILD)[number]["id"];
 
 export const LEVELUP = {
   /** Bajas para el primer level-up: 8 en el original. */
@@ -186,24 +269,6 @@ export const LEVELUP = {
   choices: 3,
 } as const;
 
-export const POWERUP_TUNING = {
-  speedMultiplier: 1.15,
-  damageMultiplier: 1.2,
-  cadenceMultiplier: 0.7,
-  shieldBonus: 50,
-  tempDurations: {
-    "speed-boost": 30,
-    "damage-boost": 30,
-    "cadence-boost": 30,
-    "shield-boost": 30,
-    "triple-shot": 15,
-    "temp-shield": 30,
-    "explosion-on-kill": 30,
-    "piercing-shots": 15,
-  } as Record<string, number>,
-  explosionRadius: 1.7,
-  explosionDamage: 10,
-} as const;
 
 /**
  * Ritmo de la partida. El Port mantiene el espiritu del original (goteo continuo
@@ -212,23 +277,39 @@ export const POWERUP_TUNING = {
  */
 export const WAVES = {
   /** La primera horda llega mas tarde que las siguientes: tiempo para aprender. */
-  firstHordeDelay: 40,
-  hordeEvery: 25,
+  firstHordeDelay: 32,
+  hordeEvery: 20,
   hordeWindow: 10,
-  hordeMin: 6,
-  hordeMax: 10,
-  dripMin: 3,
-  dripMax: 1.6,
+  hordeMin: 9,
+  hordeMax: 14,
+  dripMin: 2.4,
+  dripMax: 1.1,
   /** Oleada en la que el goteo llega a su ritmo minimo. */
   dripRampWaves: 6,
   /** Chaser 60% / Shooter 40% en el goteo. */
   chaserShare: 0.6,
-  /** 1 + 0.1 por oleada, aplicado a HP y dano de los enemigos. */
-  statGrowth: 0.1,
+  /**
+   * Vida: compuesta por Oleada. Es la palanca que se siente como cada vez cuesta mas
+   * matar. El tope existe para que la Run no se vuelva un muro a mano.
+   */
+  hpGrowth: 0.1,
+  hpCap: 6,
+  /**
+   * Dano: lineal y mas suave que la vida. Si creciera igual, el golpe que antes costaba
+   * medio Escudo pasaria a matar de una y la dificultad dejaria de ser jugable.
+   */
+  damageGrowth: 0.08,
+  /**
+   * La velocidad tambien escala, mas despacio y desde mas tarde: un Chaser que acelera
+   * desde la Oleada 1 deja de ser esquivable. El tope existe por lo mismo.
+   */
+  speedGrowth: 0.02,
+  speedGrowthFromWave: 4,
+  speedCap: 1.2,
   /** A partir de esta oleada la horda suma un Tank extra. */
-  extraTankFromWave: 6,
+  extraTankFromWave: 4,
   /** Segundos entre dos apariciones de la cola de spawn. */
-  spawnInterval: 0.55,
+  spawnInterval: 0.4,
   /**
    * Aviso previo de cada aparicion: el anillo crece y recien despues entra el Hostil.
    * Sin esto la Oleada aparece encima del Jugador sin que pueda leerla.
@@ -269,9 +350,11 @@ export type EliteKind = "swift" | "burst" | "armored";
 export const ELITE = {
   /** Primera Oleada que puede traer una. */
   fromWave: 3,
-  /** Vida y dano extra sobre el arquetipo base. */
-  hpMul: 2.4,
-  damageMul: 1.3,
+  /** Desde esta Oleada la Horda encabeza con dos: el pico tambien escala. */
+  secondFromWave: 7,
+  /** Vida y dano extra sobre el arquetipo base: el jefe de la Horda tiene que pesar. */
+  hpMul: 3.2,
+  damageMul: 1.7,
   /** Se dibuja mas grande: tiene que leerse distinto a un metro de distancia. */
   scale: 1.22,
   /** swift: mas rapida. */
@@ -294,6 +377,67 @@ export const HORDES = {
 } as const;
 
 export type HordeId = (typeof HORDES.profiles)[number]["id"];
+
+/**
+ * Empuje de los golpes, en metros por segundo. Sale del original a escala (70-180 px/s
+ * sobre 24 px por metro) y decae solo: sin decaimiento dos tiros seguidos son un
+ * teletransporte.
+ */
+export const KNOCKBACK = {
+  plasma: 2.9,
+  pulse: 1.9,
+  grenade: 7.5,
+  electric: 0.75,
+  flame: 1.25,
+  /** El Tanque es un ariete: casi no se deja correr. */
+  tankResistance: 0.35,
+  /** Constante de tiempo del decaimiento, en segundos. */
+  decay: 0.08,
+} as const;
+
+/**
+ * Hit-stop: congela el bucle un instante al cobrar un golpe grande. Es lo que hace que
+ * un Tanque muriendo se sienta y no solo se vea. Cooldown propio para que una Horda
+ * entera no deje el juego en camara lenta.
+ */
+export const HITSTOP = {
+  duration: 0.03,
+  cooldown: 0.22,
+} as const;
+
+/**
+ * Sacudida de camara: cuanto se aparta el encuadre y por cuanto tiempo. El original
+ * usaba 80 ms al recibir dano y 140 ms al morir un Tanque o una Elite; los metros de
+ * aca estan elegidos para leerse sin marear.
+ */
+export const SHAKE = {
+  hurtDuration: 0.08,
+  hurtMagnitude: 0.12,
+  heavyDuration: 0.14,
+  heavyMagnitude: 0.26,
+} as const;
+
+/**
+ * Rebote dirigido: un Proyectil con rebotes que va a morir contra la cobertura busca
+ * antes a un Hostil vivo con Linea de Vision. Es lo que hace que el rebote sea punteria
+ * y no decorado.
+ */
+export const REBOUND = {
+  /** Radio de busqueda del objetivo, 220 px del original. */
+  seekRadius: 9.2,
+} as const;
+
+/** Estela de Fase: los nodos electricos que deja la Esquiva. */
+export const PHASE_WAKE = {
+  duration: 1.4,
+  radius: 1.2,
+  /** Separacion entre nodos sobre el camino de la Esquiva. */
+  spacing: 1.2,
+} as const;
+
+/** Las cuatro Capsulas Overdrive del original: cada una cambia el Run a su manera. */
+export type OverdriveKind = "cadence" | "triple" | "aegis" | "magnet";
+export const OVERDRIVE_KINDS: readonly OverdriveKind[] = ["cadence", "triple", "aegis", "magnet"];
 
 export const MAP = {
   pillarsMin: 15,
@@ -344,7 +488,8 @@ export const AUDIO = {
 } as const;
 
 export const GAME = {
-  maxEnemies: 40,
+  /** Tope de Hostiles vivos: mas alto para que las Hordas nuevas no se frenen solas. */
+  maxEnemies: 56,
   maxProjectiles: 90,
   maxEnemyProjectiles: 30,
 } as const;
@@ -372,9 +517,9 @@ export interface WeaponEvolution {
   /** Multiplicadores sobre el arma ya evolucionada. */
   damageMul?: number;
   cadenceMul?: number;
-  /** Propiedades de proyectil que la Evolucion regala. */
-  pierce?: boolean;
-  bounce?: boolean;
+  /** Propiedades de proyectil que la Evolucion regala, como presupuesto. */
+  pierce?: number;
+  bounce?: number;
   blastRadius?: number;
   rangeMul?: number;
 }
@@ -385,9 +530,9 @@ export interface WeaponEvolution {
  * de la Run y por eso se ofrecen desde el tramo medio-temprano.
  */
 export const EVOLUTIONS: readonly WeaponEvolution[] = [
-  { id: "plasma-lance", weapon: "plasma", name: "Lanza de Fase", blurb: "+40% de dano y el disparo atraviesa Hostiles.", damageMul: 1.4, pierce: true },
+  { id: "plasma-lance", weapon: "plasma", name: "Lanza de Fase", blurb: "+40% de dano y el disparo atraviesa Hostiles.", damageMul: 1.4, pierce: 1 },
   { id: "plasma-burst", weapon: "plasma", name: "Nucleo Inestable", blurb: "El disparo estalla en area al impactar.", blastRadius: 1.8, damageMul: 0.85 },
-  { id: "pulse-ricochet", weapon: "pulse", name: "Rebote Tactico", blurb: "Los perdigones rebotan una vez.", bounce: true, damageMul: 1.2 },
+  { id: "pulse-ricochet", weapon: "pulse", name: "Rebote Tactico", blurb: "Los perdigones rebotan una vez.", bounce: 1, damageMul: 1.2 },
   { id: "pulse-swarm", weapon: "pulse", name: "Enjambre", blurb: "+30% de cadencia a costa de algo de dano.", cadenceMul: 0.7, damageMul: 0.9 },
   { id: "grenade-cluster", weapon: "grenade", name: "Racimo", blurb: "La explosion cubre mucho mas terreno.", blastRadius: 3.6 },
   { id: "grenade-inferno", weapon: "grenade", name: "Termita", blurb: "La explosion deja Quemadura en lo que toca.", blastRadius: 3, rangeMul: 1.2 },
@@ -427,6 +572,10 @@ export const LOOT = {
   /** El iman arranca a esta distancia y vuela hacia el Jugador a esta velocidad. */
   magnetRadius: 3.75,
   magnetSpeed: 17.5,
+  /** Radio en el que dos Creditos se fusionan: 36 px del original. */
+  mergeRadius: 1.5,
+  /** Velocidad del Pulso Iman, que arrastra todo el Botin de una vez. */
+  magnetPulseSpeed: 30,
   pickupRadius: 0.8,
   /** Segundos antes de desaparecer, y desde cuando parpadea. */
   lifetime: 20,
@@ -528,9 +677,9 @@ export const TUTORIAL = {
 
 /** Geometria de la reticula del apuntado. */
 export const RETICLE = {
-  /** Radio del anillo abierto, en metros. */
-  radius: 0.62,
-  thickness: 0.055,
+  /** Radio del anillo abierto, en metros: mas chico que antes para no tapar al Hostil. */
+  radius: 0.52,
+  thickness: 0.05,
   /** Escala del anillo cuando el iman engancha un objetivo. */
   lockedScale: 0.55,
   /** Velocidad de cierre y apertura, por segundo. */

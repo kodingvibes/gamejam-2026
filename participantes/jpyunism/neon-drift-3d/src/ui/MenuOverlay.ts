@@ -4,6 +4,7 @@ import type { WeaponId } from "../core/Constants";
 import { META_CHANGED_EVENT } from "./dom";
 import type { MetaProgress } from "../store/MetaProgress";
 import { el, mount, ownKeys, refreshScreen, registerScreenLayer, setText, stack, withId } from "./dom";
+import { weaponDpsLabel } from "../weapons/dps";
 
 /** Prioridad de la capa: el menu queda debajo de cualquier otra pantalla. */
 const LAYER_PRIORITY = 10;
@@ -24,6 +25,7 @@ export class MenuOverlay {
   private readonly states = new Map<WeaponId, HTMLElement>();
   private readonly coins: HTMLElement;
   private readonly hint: HTMLElement;
+  private readonly records: HTMLElement;
   private readonly start: HTMLButtonElement;
   /** Arranca con el loadout por defecto ya elegido: dos armas y Arrancar activo. */
   private selected: WeaponId[] = [DEFAULT_LOADOUT[0], DEFAULT_LOADOUT[1]];
@@ -60,6 +62,7 @@ export class MenuOverlay {
           "weapon-stats",
           el("span", "weapon-stat", "DMG " + weapon.damage),
           el("span", "weapon-stat", "CD " + weapon.cooldown.toFixed(2) + "s"),
+          el("span", "weapon-stat weapon-stat--dps", weaponDpsLabel(id)),
         ),
         el("span", "weapon-blurb", weapon.blurb),
         state,
@@ -93,8 +96,9 @@ export class MenuOverlay {
       "menu-controls",
       "WASD mover · mouse apuntar · click disparar · Q cambia de arma · ESC pausa",
     );
+    const records = withId("p", "menu-records", "menu-records");
 
-    const panel = stack("overlay-panel menu-panel", brand, grid, footer, controls);
+    const panel = stack("overlay-panel menu-panel", brand, grid, footer, controls, records);
     root.append(panel);
     mount(root);
     registerScreenLayer("menu", "menu", LAYER_PRIORITY);
@@ -102,8 +106,9 @@ export class MenuOverlay {
     this.root = root;
     this.coins = coins;
     this.hint = hint;
+    this.records = records;
     this.start = start;
-    document.addEventListener(META_CHANGED_EVENT, this.syncCoins);
+    document.addEventListener(META_CHANGED_EVENT, this.syncMeta);
   }
 
   get visible(): boolean {
@@ -129,9 +134,27 @@ export class MenuOverlay {
     refreshScreen();
   }
 
-  private readonly syncCoins = (): void => {
+  /** Monedas y records cambian fuera del Menu (tienda, Game Over): se releen juntos. */
+  private readonly syncMeta = (): void => {
     setText(this.coins, String(this.meta.coins));
+    this.syncRecords();
   };
+
+  /**
+   * Pie de records: la cuenta, no la partida. Se lee del MetaProgress que el
+   * Menu ya recibe, asi que un Run cerrado aparece sin recargar la pagina.
+   */
+  private syncRecords(): void {
+    setText(
+      this.records,
+      "MEJOR OLEADA: " +
+        this.meta.bestWave +
+        " · " +
+        this.meta.bestTimeSec +
+        " s · PARTIDAS: " +
+        this.meta.runsPlayed,
+    );
+  }
 
   private toggle(id: WeaponId): void {
     const picked = this.selected.indexOf(id);
@@ -158,6 +181,7 @@ export class MenuOverlay {
       if (state !== undefined) setText(state, picked ? "Equipada" : "Elegir");
     }
     setText(this.coins, String(this.meta.coins));
+    this.syncRecords();
     const missing = LOADOUT_SIZE - this.selected.length;
     this.start.disabled = missing !== 0;
     if (missing === 2) setText(this.hint, "Elegi dos armas para arrancar.");

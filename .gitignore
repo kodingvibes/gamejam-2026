@@ -6,3 +6,5 @@ dist/
 
 # opencode
 .atl/
+# macOS
+.DS_Store

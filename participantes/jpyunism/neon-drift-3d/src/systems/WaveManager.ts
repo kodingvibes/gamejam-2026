@@ -3,8 +3,12 @@ import type { EliteKind, EnemyKind } from "../core/Constants";
 
 export interface SpawnOrder {
   kind: EnemyKind;
-  /** Multiplicador de HP y dano de la oleada. */
-  statScale: number;
+  /** Multiplicador de vida de la oleada. */
+  hpScale: number;
+  /** Multiplicador de dano de la oleada: crece menos que la vida. */
+  damageScale: number;
+  /** Multiplicador de velocidad de la oleada: sube mas tarde y con tope. */
+  speedScale: number;
   /** Variante de Elite, o null en el goteo comun. */
   elite: EliteKind | null;
 }
@@ -49,8 +53,29 @@ export class WaveManager {
     this.dripTimer = this.dripInterval;
   }
 
-  get statScale(): number {
-    return 1 + (this.wave - 1) * WAVES.statGrowth;
+  /**
+   * Vida compuesta por Oleada: cada una multiplica sobre la anterior. Es la palanca de
+   * dificultad que se siente como "cada vez cuesta mas matar", con tope.
+   */
+  get hpScale(): number {
+    return Math.min(WAVES.hpCap, Math.pow(1 + WAVES.hpGrowth, this.wave - 1));
+  }
+
+  /**
+   * Dano lineal y mas suave: la dificultad sube matando mas despacio, no borrando al
+   * Jugador de un golpe.
+   */
+  get damageScale(): number {
+    return 1 + (this.wave - 1) * WAVES.damageGrowth;
+  }
+
+  /**
+   * La velocidad sube mas despacio que la vida y con tope: es la unica estadistica que
+   * el Jugador no puede compensar con dano.
+   */
+  get speedScale(): number {
+    const waves = Math.max(0, this.wave - WAVES.speedGrowthFromWave + 1);
+    return Math.min(WAVES.speedCap, 1 + waves * WAVES.speedGrowth);
   }
 
   get dripInterval(): number {
@@ -103,8 +128,10 @@ export class WaveManager {
     const size = WAVES.hordeMin + Math.floor(this.rng() * (WAVES.hordeMax - WAVES.hordeMin + 1));
     // Desde la Oleada de Elites, la Horda siempre entra con una: es su pico, no una sorpresa.
     const leader = this.wave >= ELITE.fromWave ? this.rollElite() : null;
+    // Desde la segunda Oleada de Elites encabeza con dos: el pico tiene que escalar.
+    const second = this.wave >= ELITE.secondFromWave ? this.rollElite() : null;
     for (let index = 0; index < size; index += 1) {
-      const elite = index === 0 ? leader : null;
+      const elite = index === 0 ? leader : index === 1 ? second : null;
       this.queue(this.rollKind(profile.chaserShare), elite);
     }
     for (let index = 0; index < profile.tanks; index += 1) this.queue("tank", null);
@@ -122,7 +149,13 @@ export class WaveManager {
   }
 
   private queue(kind: EnemyKind, elite: EliteKind | null): void {
-    this.pending.push({ kind, statScale: this.statScale, elite });
+    this.pending.push({
+      kind,
+      hpScale: this.hpScale,
+      damageScale: this.damageScale,
+      speedScale: this.speedScale,
+      elite,
+    });
   }
 
   reset(): void {

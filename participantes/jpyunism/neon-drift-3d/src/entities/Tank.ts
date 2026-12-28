@@ -25,8 +25,16 @@ export const TANK_LOOK = {
 export class Tank extends Enemy {
   private age = 0;
 
-  constructor(scene: THREE.Scene, physics: Physics, x: number, z: number, statScale: number) {
-    super("tank", scene, physics, x, z, statScale);
+  constructor(
+    scene: THREE.Scene,
+    physics: Physics,
+    x: number,
+    z: number,
+    hpScale: number,
+    damageScale: number,
+    speedScale = 1,
+  ) {
+    super("tank", scene, physics, x, z, hpScale, damageScale, speedScale);
   }
 
   override step(ctx: EnemyStepContext): void {

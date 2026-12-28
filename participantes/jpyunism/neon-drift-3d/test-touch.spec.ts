@@ -38,7 +38,12 @@ const tap = async (page: Page, selector: string): Promise<void> => {
   await touchEvent(cdp, "touchEnd", []);
 };
 
+/** El iPhone 13 emulado es portrait; el Port se juega en horizontal. */
+const LANDSCAPE = { width: 844, height: 390 } as const;
+
 const bootTouch = async (page: Page): Promise<void> => {
+  // Sin esto la capa de rotacion tapa el canvas y ningun toque llega al juego.
+  await page.setViewportSize(LANDSCAPE);
   await page.goto("/?touch=1");
   await page.waitForFunction(() => window.__NEON_DRIFT_READY__ === true, null, { timeout: 30000 });
   await page.evaluate(() => window.__NEON_DRIFT_DEBUG__?.start());
@@ -149,4 +154,15 @@ test("en tactil el stick derecho dispara solo y el boton DASH esquiva", async ({
   await page.waitForTimeout(250);
   const after = await readState(page);
   expect(Math.hypot(after.playerX - before.playerX, after.playerZ - before.playerZ)).toBeGreaterThan(1.2);
+});
+test("en portrait la capa de rotacion tapa la pantalla", async ({ page }) => {
+  // El Port se juega en horizontal: en vertical hay que decirlo, no dejar el canvas roto.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/?touch=1");
+  await page.waitForFunction(() => window.__NEON_DRIFT_READY__ === true, null, { timeout: 30000 });
+  await expect(page.locator("#rotate")).toBeVisible();
+
+  // Y en horizontal se va sola.
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(page.locator("#rotate")).toBeHidden();
 });

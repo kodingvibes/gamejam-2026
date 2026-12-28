@@ -1,6 +1,10 @@
 import { expect, test } from "@playwright/test";
 import { readState, startRun } from "./test-helpers";
 
+// Mas Hostiles por Oleada cuestan frames, y el reloj del juego va clampeado: el caso
+// necesita margen para que la primera baja entre sin depender de los fps de la maquina.
+test.describe.configure({ timeout: 90000 });
+
 /*
  * Partida larga: no busca un caso puntual, busca que el Run entero se sostenga.
  * Es el unico caso que deja correr oleadas, elites, botin, racha y Mejoras de verdad.
@@ -44,8 +48,23 @@ test("una partida larga no rompe el estado ni ensucia la consola", async ({ page
   }
 
   if (held !== "") await page.keyboard.up(held);
+
+  // El barrido de la mira no puede parar hasta que entre la primera baja: si el puntero
+  // se queda en una direccion vacia, el Auto-fire no engancha a nadie y no es un bug.
+  for (let sweep = 0; sweep < 20; sweep += 1) {
+    const state = await readState(page);
+    if (state.kills > 0) break;
+    if (state.levelingUp) await page.locator(".levelup-card").first().click();
+    const angle = (sweep / 6) * Math.PI;
+    await page.mouse.move(
+      view.width / 2 + Math.cos(angle) * view.width * 0.3,
+      view.height / 2 + Math.sin(angle) * view.height * 0.3,
+    );
+    await page.waitForTimeout(350);
+  }
+
   const running = await readState(page);
-  // Sobrevivir veinte segundos de Oleada real y matar algo es la vara del caso.
+  // Sobrevivir la Oleada y matar algo es la vara del caso.
   expect(running.alive).toBe(true);
   expect(running.kills).toBeGreaterThan(0);
   expect(running.wave).toBeGreaterThanOrEqual(1);

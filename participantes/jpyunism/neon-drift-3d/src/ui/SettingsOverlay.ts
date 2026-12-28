@@ -5,16 +5,21 @@ import { el, mount, ownKeys, setText, stack, withId } from "./dom";
 /** Pasos del slider de volumen: el AudioController redondea a 0.05. */
 const VOLUME_STEP = 0.05;
 
-/** Contrato que implementa AudioEngine; aca solo se usa para volumen y mute. */
+/** Contrato que implementa AudioEngine: volumen general, silencio y la musica aparte. */
 export interface AudioController {
   get volume(): number;
   setVolume(value: number): void;
   get muted(): boolean;
   toggleMute(): boolean;
+  /** Volumen de la musica, relativo al nivel base del motor. */
+  get musicVolume(): number;
+  setMusicVolume(value: number): void;
+  get musicEnabled(): boolean;
+  setMusicEnabled(enabled: boolean): void;
 }
 
-/** Las tres ayudas que el jugador puede apagar desde aca. */
-type ToggleKey = "autoFire" | "aimAssist" | "threatArrows";
+/** Las ayudas que el jugador puede apagar desde aca. */
+type ToggleKey = "autoFire" | "aimAssist" | "threatArrows" | "screenShake";
 
 /** Lista de teclas completa: el menu solo decia las mas obvias. */
 const KEY_ROWS: readonly string[] = [
@@ -41,6 +46,9 @@ export class SettingsOverlay {
   private readonly volume: HTMLInputElement;
   private readonly volumeValue: HTMLElement;
   private readonly mute: HTMLButtonElement;
+  private readonly musicToggle: HTMLButtonElement;
+  private readonly musicRange: HTMLInputElement;
+  private readonly musicValue: HTMLElement;
   private readonly toggles: { button: HTMLButtonElement; key: ToggleKey }[] = [];
   private onClose: (() => void) | null = null;
   private release: (() => void) | null = null;
@@ -64,9 +72,29 @@ export class SettingsOverlay {
     mute.type = "button";
     mute.addEventListener("click", () => this.toggleMute());
 
+    // La musica tiene su propio encendido y su propio volumen: apagarla para oir los
+    // efectos no es lo mismo que silenciar el juego.
+    const musicToggle = withId("button", "settings-music", "nd-button settings-mute");
+    musicToggle.type = "button";
+    musicToggle.addEventListener("click", () => {
+      this.audio.setMusicEnabled(!this.audio.musicEnabled);
+      this.syncMusic();
+    });
+
+    const musicRange = withId("input", "settings-music-volume", "settings-range");
+    musicRange.type = "range";
+    musicRange.min = "0";
+    musicRange.max = "1";
+    musicRange.step = String(VOLUME_STEP);
+    musicRange.value = String(audio.musicVolume);
+    musicRange.addEventListener("input", () => this.applyMusicVolume());
+    const musicValue = el("span", "settings-value");
+
     const autoFire = this.buildToggle("settings-autofire", "Auto-fire", "autoFire");
     const assist = this.buildToggle("settings-assist", "Asistencia de apuntado", "aimAssist");
     const arrows = this.buildToggle("settings-threats", "Flechas de amenaza", "threatArrows");
+    // Sacudida y hit-stop comparten interruptor: juntos son el mismo gesto de impacto.
+    const shake = this.buildToggle("settings-shake", "Sacudida de camara", "screenShake");
 
     const close = withId("button", "settings-close", "nd-button nd-button--ghost");
     close.type = "button";
@@ -82,9 +110,12 @@ export class SettingsOverlay {
       el("h2", "overlay-title", "Ajustes"),
       stack("settings-row", el("span", "settings-label", "Volumen"), volume, volumeValue),
       stack("settings-row", el("span", "settings-label", "Sonido"), mute),
+      stack("settings-row", el("span", "settings-label", "Musica"), musicToggle),
+      stack("settings-row", el("span", "settings-label", "Vol. musica"), musicRange, musicValue),
       stack("settings-row", el("span", "settings-label", "Auto-fire"), autoFire),
       stack("settings-row", el("span", "settings-label", "Asistencia"), assist),
       stack("settings-row", el("span", "settings-label", "Amenazas"), arrows),
+      stack("settings-row", el("span", "settings-label", "Sacudida"), shake),
       keys,
       stack("settings-foot", close, el("p", "overlay-hint", "ESC vuelve")),
     );
@@ -95,6 +126,9 @@ export class SettingsOverlay {
     this.volume = volume;
     this.volumeValue = volumeValue;
     this.mute = mute;
+    this.musicToggle = musicToggle;
+    this.musicRange = musicRange;
+    this.musicValue = musicValue;
   }
 
   show(onClose?: () => void): void {
@@ -102,6 +136,8 @@ export class SettingsOverlay {
     this.volume.value = String(this.audio.volume);
     this.syncVolumeLabel();
     this.syncMute();
+    this.syncMusic();
+    this.syncMusicVolume();
     this.syncToggles();
     this.root.hidden = false;
     this.release?.();
@@ -157,6 +193,29 @@ export class SettingsOverlay {
     const percent = Math.round(this.audio.volume * 100);
     setText(this.volumeValue, percent + "%");
     this.volume.setAttribute("aria-valuetext", percent + "%");
+  }
+
+  private applyMusicVolume(): void {
+    this.audio.setMusicVolume(Number.parseFloat(this.musicRange.value));
+    this.syncMusicVolumeLabel();
+  }
+
+  private syncMusicVolume(): void {
+    this.musicRange.value = String(this.audio.musicVolume);
+    this.syncMusicVolumeLabel();
+  }
+
+  private syncMusicVolumeLabel(): void {
+    const percent = Math.round(this.audio.musicVolume * 100);
+    setText(this.musicValue, percent + "%");
+    this.musicRange.setAttribute("aria-valuetext", percent + "%");
+  }
+
+  private syncMusic(): void {
+    const on = this.audio.musicEnabled;
+    setText(this.musicToggle, on ? "On" : "Off");
+    this.musicToggle.setAttribute("aria-pressed", on ? "true" : "false");
+    this.musicToggle.classList.toggle("is-muted", !on);
   }
 
   private toggleMute(): void {

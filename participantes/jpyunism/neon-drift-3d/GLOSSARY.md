@@ -17,8 +17,12 @@ El ciclo mínimo que hace jugable al **Port**: el **Jugador** dispara, un **Chas
 _Avoid_: gameplay básico, MVP, loop principal
 
 **Paridad**:
-El grado en que el **Port** reproduce los sistemas de **Neon Drift**, no sus números ni sus píxeles. Hoy la paridad es completa: enemigos, armas, power-ups, tienda, pantallas y controles.
+El grado en que el **Port** reproduce los sistemas de **Neon Drift**, no sus números ni sus píxeles. La paridad por mecánica está cerrada; el inventario y sus evidencias viven en `docs/brecha-con-el-original.md`.
 _Avoid_: feature complete, igualdad, 1:1
+
+**Brecha**:
+La distancia entre **Neon Drift** y el **Port** medida por mecánica que el jugador percibe, con evidencia en las dos bases de código. Lo que un ADR descartó a propósito no es **Brecha**; el inventario vivo está en `docs/brecha-con-el-original.md`.
+_Avoid_: deuda técnica, paridad pendiente, backlog
 
 ## Controles
 
@@ -49,7 +53,7 @@ El espacio cerrado de 64×48 donde transcurre un **Run**; el **Port** cuadruplic
 _Avoid_: mapa, escenario, nivel
 
 **Pilar**:
-Obstáculo sólido y cuadrado de la **Arena** que bloquea el paso del **Jugador** y de los **Enemigos**, pero no a los **Proyectiles**. Deja una zona segura en el centro.
+Obstáculo sólido y cuadrado de la **Arena** que bloquea el paso del **Jugador** y de los **Enemigos**, y detiene los **Proyectiles** de los dos bandos: es **Cobertura**. Deja una zona segura en el centro.
 _Avoid_: columna, obstáculo, roca, muro
 
 **Cámara**:
@@ -125,7 +129,7 @@ La cualidad de un **Run** que la persona percibe como peso, respuesta y feedback
 _Avoid_: juice, game feel, sensación
 
 **Audio**:
-La música de **Neon Drift** que suena durante un **Run** más los efectos de disparo, impacto, muerte y daño que genera el **Port**; se silencia con una tecla y la preferencia sobrevive al **Run**.
+La música de **Neon Drift** que suena durante un **Run** más los efectos que genera el **Port**. La música se apaga y se regula por su cuenta, aparte del silencio general: las dos preferencias sobreviven al **Run**.
 _Avoid_: sonido, sfx, soundtrack
 
 ## Alrededor de la partida
@@ -218,10 +222,15 @@ _Avoid_: refugio, escudo de escenario, cover
 La trayectoria libre de **Pilares** entre un Tirador y el **Jugador**. Sin ella el Tirador no dispara: rodea buscando angulo. Se consulta con el radio del proyectil, no con un rayo fino.
 _Avoid_: visibilidad, aggro, rango visual
 
-**Mejora temporizada:**
+**Mejora Permanente:**
 
-Una **Mejora de Nivel** con reloj de 15 a 30 s. Se ve en el HUD como ficha con barra que se agota; al vencer, el multiplicador vuelve a neutro.
-_Avoid_: buff, power-up temporal, efecto
+La carta que se elige en un **Level-up**: dura el resto del **Run**, se acumula por rangos y cada una tiene un tope. El **HUD** la muestra como rango, no como reloj; lo que se agota son las **Cápsulas Overdrive**.
+_Avoid_: buff, mejora temporal, perk, talento
+
+**Empuje:**
+
+Lo que un golpe desplaza a un **Hostil**, en metros y hacia donde iba el **Proyectil**. Decae solo, y el **Tank** lo resiste: es lo que separa sentirlo pesado de sentirlo inmune.
+_Avoid_: knockback, retroceso, empujon
 **Quemadura:**
 
 Estado que deja el **Lanzallamas** —su proyectil y su zona de fuego—: 3 s de dano por tick cada medio segundo. Deja al **Hostil** preparado para la **Combustion**.
@@ -248,7 +257,7 @@ Un **Arma** que no deja estado y cobra el que ya tiene el **Hostil**: Plasma, Pu
 _Avoid_: arma cinetica, arma secundaria
 **Elite:**
 
-Variante superior de un **Hostil** que encabeza cada **Horda** desde la tercera **Oleada**: 2,4x de vida, 1,3x de daño, más grande y con un anillo ámbar en el piso. Su variante —veloz, ráfaga o blindada— cambia cómo se juega contra ella.
+Variante superior de un **Hostil** que encabeza cada **Horda** desde la tercera **Oleada**: 3,2x de vida, 1,7x de daño, más grande y con un anillo ámbar en el piso. Su variante —veloz, ráfaga o blindada— cambia cómo se juega contra ella.
 _Avoid_: mini-jefe, campeón, jefe
 
 **Horda:**
@@ -287,7 +296,7 @@ _Avoid_: poción, botiquín, corazón
 
 **Cápsula Overdrive:**
 
-Pieza rara del **Botín de Arena** (garantizada en **Élites**) que da 15 s con más cadencia y más daño, y se ve como una ficha más en el HUD.
+Pieza rara del **Botín de Arena** (garantizada en **Élites**) con uno de cuatro efectos: Hipercadencia, Triple Abanico, Escudo Aegis o Pulso Imán. Las tres primeras duran 15 s; el Pulso Imán arrastra todo el **Botín** al instante.
 _Avoid_: power-up de nivel, buff permanente
 
 **Evolución de Arma:**

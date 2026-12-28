@@ -19,6 +19,10 @@ export const UPGRADE_ORDER: readonly UpgradeId[] = ["damage", "speed", "shield",
 interface MetaData {
   coins: number;
   upgrades: Record<UpgradeId, number>;
+  /** Record absoluto de la cuenta: mejor Oleada y mejor tiempo de un Run. */
+  bestWave: number;
+  bestTimeSec: number;
+  runsPlayed: number;
 }
 
 /** Estado de fabrica: sin monedas y sin mejoras. */
@@ -26,7 +30,16 @@ function emptyMeta(): MetaData {
   return {
     coins: 0,
     upgrades: { damage: 0, speed: 0, shield: 0, regen: 0, cadence: 0 },
+    bestWave: 0,
+    bestTimeSec: 0,
+    runsPlayed: 0,
   };
+}
+
+/** Contador persistido: cualquier cosa que no sea un entero positivo cae en 0. */
+function saneCount(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return 0;
+  return Math.max(0, Math.floor(value));
 }
 
 /** localStorage, o null si el navegador lo bloquea (modo privado, cuota). */
@@ -58,12 +71,15 @@ function sanitize(value: unknown): MetaData {
       }
     }
   }
+  meta.bestWave = saneCount(record["bestWave"]);
+  meta.bestTimeSec = saneCount(record["bestTimeSec"]);
+  meta.runsPlayed = saneCount(record["runsPlayed"]);
   return meta;
 }
 
 /**
  * Monedas y las cinco mejoras permanentes, persistidas en localStorage bajo
- * META.storageKey con la forma { coins, upgrades }.
+ * META.storageKey con la forma { coins, upgrades, bestWave, bestTimeSec, runsPlayed }.
  *
  * Cada lectura pasa por sanitize, asi que un valor corrupto queda en 0 en vez
  * de romper el juego. Todo cambio se persiste en el acto: el original perdia
@@ -81,6 +97,21 @@ export class MetaProgress {
 
   get coins(): number {
     return this.data.coins;
+  }
+
+  /** Mejor Oleada alcanzada en la cuenta. */
+  get bestWave(): number {
+    return this.data.bestWave;
+  }
+
+  /** Mejor tiempo de un Run, en segundos enteros. */
+  get bestTimeSec(): number {
+    return this.data.bestTimeSec;
+  }
+
+  /** Runs cerrados: es la cifra que da contexto a los records. */
+  get runsPlayed(): number {
+    return this.data.runsPlayed;
   }
 
   levelOf(id: UpgradeId): number {
@@ -123,6 +154,18 @@ export class MetaProgress {
   addCoins(amount: number): void {
     if (!Number.isFinite(amount) || amount <= 0) return;
     this.data.coins += Math.floor(amount);
+    this.persist();
+  }
+
+  /**
+   * Cierra un Run en los records: suma la partida y toma maximos. Se persiste en
+   * el acto, igual que las monedas: el jugador puede cerrar la pestana desde el
+   * Game Over y el record no puede depender de que vuelva al Menu.
+   */
+  recordRun(run: { wave: number; timeSec: number }): void {
+    this.data.runsPlayed += 1;
+    this.data.bestWave = Math.max(this.data.bestWave, saneCount(run.wave));
+    this.data.bestTimeSec = Math.max(this.data.bestTimeSec, saneCount(run.timeSec));
     this.persist();
   }
 

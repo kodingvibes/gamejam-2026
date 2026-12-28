@@ -1,10 +1,27 @@
 import { AUDIO } from "../core/Constants";
 import type { AudioController } from "../ui/SettingsOverlay";
 
+/** Nivel de volumen en pasos de 0,05, como el slider. */
+function clampLevel(value: number): number {
+  return Math.min(1, Math.max(0, Math.round(value * 20) / 20));
+}
+
+/** Estado de fabrica: mitad de volumen general, sin silencio y con musica al nivel base. */
+function defaultPrefs(): AudioPrefs {
+  return { volume: 0.5, muted: false, musicVolume: DEFAULT_MUSIC_VOLUME, musicEnabled: true };
+}
+
 interface AudioPrefs {
   volume: number;
   muted: boolean;
+  /** Volumen de la musica, relativo al nivel base que fija AUDIO. */
+  musicVolume: number;
+  /** La musica se puede apagar sin tocar los efectos. */
+  musicEnabled: boolean;
 }
+
+/** Volumen de musica de fabrica: el nivel base del motor, sin recortar. */
+const DEFAULT_MUSIC_VOLUME = 1;
 
 /**
  * Musica del juego original mas efectos sintetizados con WebAudio.
@@ -19,14 +36,20 @@ export class AudioEngine implements AudioController {
   private trackIndex = 0;
   private volumeLevel: number;
   private mutedFlag: boolean;
+  private musicVolumeLevel: number;
+  private musicEnabledFlag: boolean;
   /** Ultimo tema pedido: se arranca recien cuando el navegador deja sonar. */
   private desiredTrack: string | null = null;
   private lastDamageAt = 0;
+  /** Ultimo momento de cada senal nueva, para el gate de repeticion. */
+  private lastCue: Record<string, number> = {};
 
   constructor() {
     const prefs = this.readPrefs();
     this.volumeLevel = prefs.volume;
     this.mutedFlag = prefs.muted;
+    this.musicVolumeLevel = prefs.musicVolume;
+    this.musicEnabledFlag = prefs.musicEnabled;
   }
 
   get volume(): number {
@@ -34,9 +57,46 @@ export class AudioEngine implements AudioController {
   }
 
   setVolume(value: number): void {
-    this.volumeLevel = Math.min(1, Math.max(0, Math.round(value * 20) / 20));
-    if (this.music) this.music.volume = this.mutedFlag ? 0 : AUDIO.musicVolume * this.volumeLevel * 2;
+    this.volumeLevel = clampLevel(value);
+    if (this.music) this.music.volume = this.audibleMusic ? this.musicGain() : 0;
     this.persist();
+  }
+
+  /** Volumen de la musica, independiente del general y de los efectos. */
+  get musicVolume(): number {
+    return this.musicVolumeLevel;
+  }
+
+  setMusicVolume(value: number): void {
+    this.musicVolumeLevel = clampLevel(value);
+    if (this.music) this.music.volume = this.audibleMusic ? this.musicGain() : 0;
+    this.persist();
+  }
+
+  get musicEnabled(): boolean {
+    return this.musicEnabledFlag;
+  }
+
+  /** Apagar la musica sin tocar los efectos; encenderla la devuelve donde estaba. */
+  setMusicEnabled(enabled: boolean): void {
+    if (this.musicEnabledFlag === enabled) return;
+    this.musicEnabledFlag = enabled;
+    if (!this.audibleMusic) {
+      this.silence();
+    } else if (this.desiredTrack) {
+      this.crossFadeTo(this.desiredTrack);
+    }
+    this.persist();
+  }
+
+  /** Volumen real de la pista de musica: base del motor por los dos niveles. */
+  private musicGain(): number {
+    return AUDIO.musicVolume * this.musicVolumeLevel * this.volumeLevel * 2;
+  }
+
+  /** Hay musica sonando si nada la silencia y no esta apagada. */
+  private get audibleMusic(): boolean {
+    return !this.mutedFlag && this.musicEnabledFlag;
   }
 
   get muted(): boolean {
@@ -79,7 +139,7 @@ export class AudioEngine implements AudioController {
 
   private crossFadeTo(url: string): void {
     this.desiredTrack = url;
-    if (this.mutedFlag || !this.context) return;
+    if (!this.audibleMusic || !this.context) return;
     try {
       const next = new Audio(url);
       next.loop = true;
@@ -98,7 +158,7 @@ export class AudioEngine implements AudioController {
     try {
       const element = new Audio(url ?? AUDIO.tracks[this.trackIndex % AUDIO.tracks.length]);
       element.loop = true;
-      element.volume = silent ? 0 : AUDIO.musicVolume * this.volume * 2;
+      element.volume = silent || !this.audibleMusic ? 0 : this.musicGain();
       void element.play().catch(() => undefined);
       this.music = element;
     } catch {
@@ -107,7 +167,7 @@ export class AudioEngine implements AudioController {
   }
 
   private fadeIn(element: HTMLAudioElement): void {
-    const target = AUDIO.musicVolume * this.volume * 2;
+    const target = this.musicGain();
     this.animateVolume(element, element.volume, target, (done) => {
       if (!done) return;
     });
@@ -157,7 +217,7 @@ export class AudioEngine implements AudioController {
 
   toggleMute(): boolean {
     this.mutedFlag = !this.mutedFlag;
-    if (this.mutedFlag) {
+    if (!this.audibleMusic) {
       this.silence();
     } else if (this.desiredTrack) {
       this.silence();
@@ -207,6 +267,70 @@ export class AudioEngine implements AudioController {
     this.tone(150, 90, 0.16, "sine", 0.7);
   }
 
+  /** Rebote del proyectil contra un Pilar: chasquido agudo, decaimiento rapido. */
+  ricochet(): void {
+    if (!this.gate("ricochet", 45)) return;
+    this.tone(2100, 980, 0.04, "square", 0.2);
+    this.tone(3150, 1500, 0.03, "triangle", 0.14, 0.01);
+  }
+
+  /** Proyectil que muere contra cobertura: ruido apagado, mas grave que el rebote. */
+  obstacle(): void {
+    if (!this.gate("obstacle", 55)) return;
+    this.noise(0.09, 0.5, "lowpass", 700, 180);
+    this.tone(180, 90, 0.08, "triangle", 0.3, 0.005);
+  }
+
+  /** Esquiva: whoosh de ruido que baja, sin nota. */
+  drift(): void {
+    if (!this.gate("drift", 120)) return;
+    this.noise(0.18, 0.45, "bandpass", 2600, 260);
+  }
+
+  /** Esquive al Limite: campanita de dos notas muy agudas y muy cortas. */
+  nearMiss(): void {
+    if (!this.gate("nearMiss", 140)) return;
+    this.tone(1568, 1568, 0.06, "sine", 0.3);
+    this.tone(2093, 2093, 0.07, "sine", 0.26, 0.055);
+  }
+
+  /** Hot-Swap: click metalico y una sexta ascendente corta. */
+  hotSwap(): void {
+    if (!this.gate("hotSwap", 120)) return;
+    this.noise(0.03, 0.45, "highpass", 3200, 5200);
+    this.tone(659, 1046, 0.09, "square", 0.24, 0.02);
+  }
+
+  /** Combustion: estallido con cuerpo grave y cola corta. */
+  combustion(): void {
+    if (!this.gate("combustion", 90)) return;
+    this.noise(0.14, 0.7, "lowpass", 1400, 300);
+    this.tone(130, 45, 0.26, "sine", 0.6, 0.01);
+  }
+
+  /** Arco en Cadena: chisporroteo electrico de barrido rapido. */
+  arcChain(): void {
+    if (!this.gate("arcChain", 70)) return;
+    this.noise(0.07, 0.35, "highpass", 1800, 6000);
+    this.tone(2400, 900, 0.05, "sawtooth", 0.16, 0.02);
+    this.noise(0.05, 0.22, "highpass", 4000, 9000, 0.045);
+  }
+
+  /** Botin que no son Creditos: pop corto, distinto del de Moneda. */
+  pickup(): void {
+    if (!this.gate("pickup", 60)) return;
+    this.tone(420, 780, 0.06, "triangle", 0.3);
+    this.noise(0.02, 0.2, "bandpass", 900, 1800);
+  }
+
+  /** Capsula Overdrive: arpegio ascendente de tres notas. */
+  overdrive(): void {
+    if (!this.gate("overdrive", 200)) return;
+    this.tone(523, 523, 0.07, "triangle", 0.34);
+    this.tone(659, 659, 0.07, "triangle", 0.34, 0.07);
+    this.tone(784, 784, 0.11, "triangle", 0.36, 0.14);
+  }
+
   private tone(
     from: number,
     to: number,
@@ -235,25 +359,85 @@ export class AudioEngine implements AudioController {
     }
   }
 
+  /**
+   * Una senal puede pedirse varias veces en el mismo frame (rebotes, cadena):
+   * se limita por clave igual que el dano, para no saturar.
+   */
+  private gate(key: string, minGap: number): boolean {
+    const now = performance.now();
+    if (now - (this.lastCue[key] ?? 0) < minGap) return false;
+    this.lastCue[key] = now;
+    return true;
+  }
+
+  /** Rafaga de ruido filtrado: la base de rebotes, cobertura, whoosh y chispazos. */
+  private noise(
+    duration: number,
+    gain: number,
+    filter: BiquadFilterType,
+    from: number,
+    to: number,
+    delay = 0,
+  ): void {
+    if (this.mutedFlag || !this.context) return;
+    try {
+      const start = this.context.currentTime + delay;
+      const frames = Math.max(1, Math.floor(this.context.sampleRate * duration));
+      const buffer = this.context.createBuffer(1, frames, this.context.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < frames; i += 1) data[i] = Math.random() * 2 - 1;
+      const source = this.context.createBufferSource();
+      const band = this.context.createBiquadFilter();
+      const envelope = this.context.createGain();
+      source.buffer = buffer;
+      band.type = filter;
+      band.frequency.setValueAtTime(Math.max(from, 30), start);
+      band.frequency.exponentialRampToValueAtTime(Math.max(to, 30), start + duration);
+      band.Q.value = 1.2;
+      envelope.gain.setValueAtTime(0.0001, start);
+      envelope.gain.exponentialRampToValueAtTime(AUDIO.sfxVolume * gain * this.volume * 2, start + 0.008);
+      envelope.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+      source.connect(band);
+      band.connect(envelope);
+      envelope.connect(this.context.destination);
+      source.start(start);
+      source.stop(start + duration + 0.02);
+    } catch {
+      /* sin audio disponible: el juego sigue */
+    }
+  }
+
   private readPrefs(): AudioPrefs {
     try {
       const raw = window.localStorage.getItem(AUDIO.storageKey);
-      if (!raw) return { volume: 0.5, muted: false };
-      if (raw === "muted") return { volume: 0.5, muted: true };
-      if (raw === "on") return { volume: 0.5, muted: false };
+      if (!raw) return defaultPrefs();
+      if (raw === "muted") return { ...defaultPrefs(), muted: true };
+      if (raw === "on") return defaultPrefs();
       const parsed = JSON.parse(raw) as Partial<AudioPrefs>;
       return {
-        volume: typeof parsed.volume === "number" ? Math.min(1, Math.max(0, parsed.volume)) : 0.5,
+        volume: typeof parsed.volume === "number" ? clampLevel(parsed.volume) : 0.5,
         muted: parsed.muted === true,
+        // Un archivo viejo sin estos campos suena como antes: musica al nivel base y prendida.
+        musicVolume:
+          typeof parsed.musicVolume === "number" ? clampLevel(parsed.musicVolume) : DEFAULT_MUSIC_VOLUME,
+        musicEnabled: parsed.musicEnabled !== false,
       };
     } catch {
-      return { volume: 0.5, muted: false };
+      return defaultPrefs();
     }
   }
 
   private persist(): void {
     try {
-      window.localStorage.setItem(AUDIO.storageKey, JSON.stringify({ volume: this.volume, muted: this.mutedFlag }));
+      window.localStorage.setItem(
+        AUDIO.storageKey,
+        JSON.stringify({
+          volume: this.volume,
+          muted: this.mutedFlag,
+          musicVolume: this.musicVolumeLevel,
+          musicEnabled: this.musicEnabledFlag,
+        }),
+      );
     } catch {
       /* almacenamiento no disponible */
     }

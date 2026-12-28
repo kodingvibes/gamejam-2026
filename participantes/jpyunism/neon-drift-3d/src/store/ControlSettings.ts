@@ -7,6 +7,8 @@ export interface ControlOptions {
   aimAssist: boolean;
   /** Flechas de amenaza en el borde de la pantalla. */
   threatArrows: boolean;
+  /** Sacudida de camara y hit-stop: se apagan juntos, como en el original. */
+  screenShake: boolean;
   /** La primera Run con objetivos ya se mostro. */
   tutorialDone: boolean;
   /** El jugador cerro los chips de teclas. */
@@ -20,12 +22,22 @@ const HINTS_RUNS = 3;
 
 const STORAGE_KEY = META.storageKey + ":controls";
 
+/**
+ * El sistema pide menos movimiento: la sacudida y el hit-stop arrancan apagados.
+ * Se consulta una sola vez, al construir: cambiarlo en caliente es un ajuste, no esto.
+ */
+function prefersReducedMotion(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
 /** Estado de fabrica: las ayudas prendidas, porque el juego se juzga en el primer minuto. */
 function defaults(): ControlOptions {
   return {
     autoFire: CONTROLS.autoFireDefault,
     aimAssist: true,
     threatArrows: true,
+    screenShake: !prefersReducedMotion(),
     tutorialDone: false,
     hintsDismissed: false,
     runs: 0,
@@ -46,7 +58,14 @@ function sanitize(value: unknown): ControlOptions {
   const options = defaults();
   if (typeof value !== "object" || value === null) return options;
   const record = value as Record<string, unknown>;
-  for (const key of ["autoFire", "aimAssist", "threatArrows", "tutorialDone", "hintsDismissed"] as const) {
+  for (const key of [
+    "autoFire",
+    "aimAssist",
+    "threatArrows",
+    "screenShake",
+    "tutorialDone",
+    "hintsDismissed",
+  ] as const) {
     const raw = record[key];
     if (typeof raw === "boolean") options[key] = raw;
   }

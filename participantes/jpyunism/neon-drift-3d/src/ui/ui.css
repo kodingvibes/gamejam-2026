@@ -57,6 +57,12 @@ body {
   height: 100%;
 }
 
+/* Durante un Run el puntero tapa justo lo que se esta mirando: sobra. En las Pantallas
+   vuelve, porque ahi se hace click. */
+body[data-screen="run"] #app canvas {
+  cursor: none;
+}
+
 /* ---------------------------------------------------------------- HUD ---- */
 
 #hud {
@@ -491,7 +497,7 @@ body[data-screen="shop"] #hud {
 }
 
 .weapon-name { font-size: 15px; letter-spacing: 0.12em; text-transform: uppercase; }
-.weapon-stats { display: flex; gap: 10px; font-size: 10px; color: var(--nd-cyan); letter-spacing: 0.08em; }
+.weapon-stats { display: flex; flex-wrap: wrap; gap: 10px; font-size: 10px; color: var(--nd-cyan); letter-spacing: 0.08em; }
 .weapon-blurb { font-size: 10.5px; line-height: 1.45; color: var(--nd-dim); letter-spacing: 0.02em; }
 
 .weapon-state {
@@ -937,3 +943,97 @@ body[data-touch="true"] .hud-corner--br { top: calc(214px + env(safe-area-inset-
 }
 
 #hud-combo[hidden] { display: none; }
+
+/* ------------------------------------------------------------ Records ---- */
+
+/*
+ * El pie del Menu y el Game Over muestran los records de la cuenta: son la razon
+ * para volver a jugar, y el jugador tiene que verlos sin abrir nada mas.
+ */
+.menu-records {
+  margin: 0;
+  text-align: center;
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--nd-cyan);
+  font-variant-numeric: tabular-nums;
+}
+
+.weapon-stat--dps { color: var(--nd-ink); }
+
+.gameover-records {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  text-align: left;
+}
+
+.gameover-records-row { display: flex; gap: 10px; }
+.gameover-records .gameover-value {
+  font-size: 18px;
+  color: var(--nd-magenta);
+  text-shadow: 0 0 14px rgba(255, 62, 200, 0.45);
+}
+
+/* --------------------------------------------------- Rotacion tactil ----- */
+
+/*
+ * Capa de rotacion: z-index por encima de cualquier overlay porque en portrait
+ * el juego no se puede jugar y nada de abajo deberia poder tocarse.
+ */
+#rotate {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: radial-gradient(circle at 50% 40%, rgba(12, 14, 22, 0.99), #04050a);
+  font-family: var(--nd-font);
+  color: var(--nd-ink);
+  text-align: center;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+#rotate[hidden] { display: none !important; }
+
+.rotate-panel { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+
+.rotate-icon {
+  font-size: 54px;
+  line-height: 1;
+  color: var(--nd-cyan);
+  text-shadow: 0 0 24px rgba(57, 230, 255, 0.7);
+  animation: rotate-hint 2.4s ease-in-out infinite;
+}
+
+.rotate-title {
+  margin: 0;
+  font-size: 17px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--nd-cyan);
+  text-shadow: 0 0 18px rgba(57, 230, 255, 0.5);
+}
+
+.rotate-hint {
+  margin: 0;
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--nd-dim);
+}
+
+@keyframes rotate-hint {
+  0%, 60% { transform: rotate(0deg); }
+  85%, 100% { transform: rotate(90deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rotate-icon { animation: none; }
+}

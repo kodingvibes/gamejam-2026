@@ -14,6 +14,6 @@ La regla: se porta el **comportamiento** que el jugador percibe, y los numeros s
 
 La paridad se verifica por **mecanica observable**, no comparando constantes: un caso de gate que demuestra que la cobertura existe vale mas que una tabla de numeros iguales.
 
-Queda **fuera** de la paridad el sistema de tres temas visuales del original (Synthwave, Neon Noir, Comic Juice): es arte procedural 2D con tipografias y sprites propios, y en 3D seria otro sistema entero, no una traduccion. El screen shake si se porta.
+Queda **fuera** de la paridad el sistema de tres temas visuales del original (Synthwave, Neon Noir, Comic Juice): es arte procedural 2D con tipografias y sprites propios, y en 3D seria otro sistema entero, no una traduccion. El screen shake **no** se porto, al contrario de lo que decia este ADR: la auditoria de [brecha-con-el-original.md](../brecha-con-el-original.md) lo cuenta entre lo que falta.
 
 La brecha se cierra por tandas: arreglos y cobertura (este ADR y el [0015](./0015-cobertura-y-relojes.md)), sinergias elementales, recompensa, variedad de amenaza, progresion y game feel.

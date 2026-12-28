@@ -13,8 +13,8 @@ const COOLDOWN_PEAK_MIN = 0.05;
 const COOLDOWN_PEAK_DECAY = 0.99;
 /** Ranuras de arma del loadout. */
 const SLOT_COUNT = 2;
-/** Fichas de Mejora temporizada que se muestran a la vez. */
-const BUFF_SLOTS = 4;
+/** Fichas de Mejora que se muestran a la vez: las de rango mas alto primero. */
+const BUFF_SLOTS = 6;
 /** Debajo de esta fraccion la ficha avisa que se esta apagando. */
 const BUFF_EXPIRING_RATIO = 0.25;
 
@@ -22,6 +22,11 @@ const BUFF_EXPIRING_RATIO = 0.25;
 function percent(value: number, max: number): number {
   if (!(max > 0)) return 0;
   return Math.min(100, Math.max(0, (value / max) * 100));
+}
+
+/** Porcentaje de recarga ya cumplida: a diferencia de una barra de vida, se llena. */
+function readyFraction(remaining: number, total: number): number {
+  return 100 - percent(remaining, total);
 }
 
 /** Barra con su relleno: devuelve el track y el nodo que se mueve. */
@@ -57,6 +62,8 @@ export class Hud {
   private readonly buffRows: Array<{ root: HTMLElement; fill: HTMLElement; name: HTMLElement }> = [];
   private readonly horde: HTMLElement;
   private readonly combo: HTMLElement;
+  private readonly dashFill: HTMLElement;
+  private readonly swapFill: HTMLElement;
 
   constructor(actions: HudActions) {
     const root = withId("div", "hud");
@@ -126,7 +133,16 @@ export class Hud {
       this.slotCooldowns.push(cooldown);
       this.cooldownPeaks.push(COOLDOWN_PEAK_MIN);
     }
-    const bottomLeft = stack("hud-corner hud-corner--bl", slots);
+    // Bandeja de movilidad: la Esquiva es la unica salida del cerco, asi que su espera
+    // tiene que verse. El relevo de Arma, igual: su bonus depende de estar listo.
+    const [dashTrack, dashFill] = bar("hud-dash", "hud-fill--shield", "hud-bar--thin");
+    const [swapTrack, swapFill] = bar("hud-swap", "hud-fill--xp", "hud-bar--thin");
+    const mobility = stack(
+      "hud-panel hud-panel--mobility",
+      stack("hud-metric", el("span", "hud-label", "Esquiva"), dashTrack),
+      stack("hud-metric", el("span", "hud-label", "Relevo"), swapTrack),
+    );
+    const bottomLeft = stack("hud-corner hud-corner--bl", mobility, slots);
 
     const audio = withId("button", "hud-audio", "hud-audio");
     audio.type = "button";
@@ -150,6 +166,8 @@ export class Hud {
     this.audio = audio;
     this.horde = horde;
     this.combo = combo;
+    this.dashFill = dashFill;
+    this.swapFill = swapFill;
   }
 
   update(snapshot: RunSnapshot): void {
@@ -164,6 +182,9 @@ export class Hud {
     setText(this.level, String(snapshot.level));
     this.updateSlot(0, snapshot);
     this.updateSlot(1, snapshot);
+    // Listo se dibuja lleno: es una recarga, no un gasto.
+    setWidthPercent(this.dashFill, readyFraction(snapshot.dashRemaining, snapshot.dashCooldown));
+    setWidthPercent(this.swapFill, readyFraction(snapshot.swapRemaining, snapshot.swapCooldown));
     this.updateBuffs(snapshot);
     // El perfil de la Horda se anuncia mientras dura: explica por que llegan todos iguales.
     this.horde.hidden = snapshot.horde === null;
@@ -192,11 +213,12 @@ export class Hud {
       const buff = active[index];
       row.root.hidden = buff === undefined;
       if (buff === undefined) continue;
+      // Una Mejora Permanente muestra rango acumulado; un Overdrive, el reloj que se agota.
+      const permanent = buff.maxRank !== undefined && buff.maxRank > 0;
       const ratio = buff.duration > 0 ? buff.remaining / buff.duration : 0;
-      setText(row.name, buff.name);
-      // La barra se vacia a medida que queda menos: es tiempo que se agota, no trabajo hecho.
+      setText(row.name, permanent ? buff.name + " x" + buff.remaining : buff.name);
       setWidthPercent(row.fill, Math.min(100, Math.max(0, ratio * 100)));
-      row.root.classList.toggle("is-expiring", ratio <= BUFF_EXPIRING_RATIO);
+      row.root.classList.toggle("is-expiring", !permanent && ratio <= BUFF_EXPIRING_RATIO);
     }
   }
 

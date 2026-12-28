@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { COLORS, LOOT } from "../core/Constants";
+import type { OverdriveKind } from "../core/Constants";
 
 /** Que hay adentro de una pieza de Botin. */
 export type LootKind = "credits" | "repair" | "overdrive";
@@ -9,6 +10,8 @@ export interface LootPickup {
   kind: LootKind;
   /** Creditos que trae (solo para `credits`). */
   amount: number;
+  /** Que Capsula Overdrive era (solo para `overdrive`). */
+  variant?: OverdriveKind;
 }
 
 /** Numeros de presentacion del Botin: tamano, giro y altura. */
@@ -31,6 +34,10 @@ interface Piece {
   life: number;
   /** Altura base, para el vaiven. */
   floor: number;
+  /** Que Capsula Overdrive es, si es una. */
+  variant?: OverdriveKind;
+  /** La trae el Pulso Iman: vuela sin importar la distancia. */
+  pulled: boolean;
 }
 
 /**
@@ -58,9 +65,17 @@ export class Loot {
     };
   }
 
-  /** Suelta una pieza en el piso. Respeta el tope para que una horda no llene la escena. */
-  spawn(kind: LootKind, position: THREE.Vector3, amount = 0): void {
-    if (this.pieces.length >= LOOT.maxActive) return;
+  /**
+   * Suelta una pieza en el piso. Los Creditos cercanos se fusionan en vez de apilarse:
+   * una Horda deja decenas y sin fusion el piso se vuelve ilegible.
+   */
+  spawn(kind: LootKind, position: THREE.Vector3, amount = 0, variant?: OverdriveKind): void {
+    if (kind === "credits" && this.mergeCredit(position, amount)) return;
+    if (this.pieces.length >= LOOT.maxActive) {
+      // El tope no puede borrar Monedas: se pliegan en el Credito mas cercano.
+      if (!this.foldIntoNearestCredit(position, amount)) return;
+      return;
+    }
     const mesh = new THREE.Mesh(this.geometries[kind], this.materials[kind]);
     mesh.position.set(position.x, LOOT_LOOK.flightHeight, position.z);
     this.scene.add(mesh);
@@ -70,14 +85,61 @@ export class Loot {
       mesh,
       life: LOOT.lifetime,
       floor: LOOT_LOOK.flightHeight,
+      variant,
+      pulled: false,
     });
+  }
+
+  /** Fusiona un Credito con uno que ya esta cerca. Devuelve true si lo hizo. */
+  private mergeCredit(position: THREE.Vector3, amount: number): boolean {
+    const near = this.nearestCredit(position, LOOT.mergeRadius);
+    if (near === null) return false;
+    near.amount += amount;
+    // Renovar la vida del que queda: fusionar no puede adelantar la desaparicion.
+    near.life = LOOT.lifetime;
+    return true;
+  }
+
+  /** Pasa el valor al Credito mas cercano cuando no cabe una pieza nueva. */
+  private foldIntoNearestCredit(position: THREE.Vector3, amount: number): boolean {
+    const near = this.nearestCredit(position, Number.POSITIVE_INFINITY);
+    if (near === null) return false;
+    near.amount += amount;
+    near.life = LOOT.lifetime;
+    return true;
+  }
+
+  private nearestCredit(position: THREE.Vector3, radius: number): Piece | null {
+    let best: Piece | null = null;
+    let bestDistance = radius;
+    for (const piece of this.pieces) {
+      if (piece.kind !== "credits") continue;
+      const distance = Math.hypot(
+        piece.mesh.position.x - position.x,
+        piece.mesh.position.z - position.z,
+      );
+      if (distance > bestDistance) continue;
+      bestDistance = distance;
+      best = piece;
+    }
+    return best;
+  }
+
+  /** Pulso Iman: todo el Botin del piso vuela al Jugador de una vez. */
+  pullAll(): void {
+    for (const piece of this.pieces) piece.pulled = true;
   }
 
   /**
    * Atrae, recoge y envejece. Devuelve lo recogido en este frame: el efecto lo aplica Game.
    * Una pieza fuera del iman se queda quieta; adentro, vuela hacia el Jugador y se junta.
    */
-  update(dt: number, player: THREE.Vector3, age: number): LootPickup[] {
+  update(
+    dt: number,
+    player: THREE.Vector3,
+    age: number,
+    magnetRadius: number = LOOT.magnetRadius,
+  ): LootPickup[] {
     const picked: LootPickup[] = [];
     for (let index = this.pieces.length - 1; index >= 0; index -= 1) {
       const piece = this.pieces[index];
@@ -87,13 +149,15 @@ export class Loot {
       const distance = Math.hypot(dx, dz);
 
       if (distance <= LOOT.pickupRadius) {
-        picked.push({ kind: piece.kind, amount: piece.amount });
+        picked.push({ kind: piece.kind, amount: piece.amount, variant: piece.variant });
         this.remove(index);
         continue;
       }
 
-      if (distance <= LOOT.magnetRadius && distance > 1e-4) {
-        const step = Math.min(distance, LOOT.magnetSpeed * dt);
+      const reach = piece.pulled ? Number.POSITIVE_INFINITY : magnetRadius;
+      const speed = piece.pulled ? LOOT.magnetPulseSpeed : LOOT.magnetSpeed;
+      if (distance <= reach && distance > 1e-4) {
+        const step = Math.min(distance, speed * dt);
         piece.mesh.position.x += (dx / distance) * step;
         piece.mesh.position.z += (dz / distance) * step;
       }

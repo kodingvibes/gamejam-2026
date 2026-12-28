@@ -1,6 +1,15 @@
 import * as THREE from "three";
 import type RAPIER from "@dimforge/rapier3d-compat";
-import { ARENA, COLORS, ELITE, ENEMY, RUNTIME, type EliteKind, type EnemyKind } from "../core/Constants";
+import {
+  ARENA,
+  COLORS,
+  ELITE,
+  ENEMY,
+  KNOCKBACK,
+  RUNTIME,
+  type EliteKind,
+  type EnemyKind,
+} from "../core/Constants";
 import { createElementalState, type ElementalState } from "../core/Elemental";
 import type { Physics } from "../systems/Physics";
 import type { PillarField } from "../world/Pillars";
@@ -77,6 +86,13 @@ export abstract class Enemy {
   private flashTimer = 0;
   private modelReady = false;
   private deathTimer = 0;
+  /** Escalado de velocidad por Oleada: multiplica la base del arquetipo. */
+  private readonly waveSpeed: number;
+  /** Empuje acumulado que le queda por recorrer, en metros por segundo. */
+  private pushX = 0;
+  private pushZ = 0;
+  /** Ultimo empuje aplicado: instrumento del gate, no gameplay. */
+  private lastPush = 0;
 
   constructor(
     kind: EnemyKind,
@@ -84,14 +100,20 @@ export abstract class Enemy {
     physics: Physics,
     x: number,
     z: number,
-    statScale: number,
+    hpScale: number,
+    damageScale: number,
+    speedScale = 1,
   ) {
     const stats = ENEMY[kind];
-    const scale = Number.isFinite(statScale) && statScale > 0 ? statScale : 1;
+    // Vida y dano crecen por curvas distintas: el Port sube la dificultad matando mas
+    // despacio, no matando al Jugador de un golpe.
+    const hpFactor = Number.isFinite(hpScale) && hpScale > 0 ? hpScale : 1;
+    const damageFactor = Number.isFinite(damageScale) && damageScale > 0 ? damageScale : 1;
     this.kind = kind;
     this.radius = stats.radius;
-    this.maxHp = Math.max(ENEMY_FX.minStat, Math.round(stats.maxHp * scale));
-    this.damage = Math.max(ENEMY_FX.minStat, Math.round(stats.damage * scale));
+    this.maxHp = Math.max(ENEMY_FX.minStat, Math.round(stats.maxHp * hpFactor));
+    this.damage = Math.max(ENEMY_FX.minStat, Math.round(stats.damage * damageFactor));
+    this.waveSpeed = Number.isFinite(speedScale) && speedScale > 0 ? speedScale : 1;
     this.hp = this.maxHp;
     this.position.set(x, 0, z);
     this.body = physics.createKinematicBall(this.radius, x, z);
@@ -153,7 +175,8 @@ export abstract class Enemy {
 
   /** La variante veloz se mueve mas: la usan los tres arquetipos al avanzar. */
   get speedMultiplier(): number {
-    return this.elite === "swift" ? ELITE.swiftSpeedMul : 1;
+    const elite = this.elite === "swift" ? ELITE.swiftSpeedMul : 1;
+    return elite * this.waveSpeed;
   }
 
   /** true cuando el arquetipo ya dibuja la nave del pack en vez del stand-in. */
@@ -255,8 +278,13 @@ export abstract class Enemy {
    * a los bordes de la Arena. El orden importa: resolve puede empujar afuera.
    */
   protected advance(ctx: EnemyStepContext, dx: number, dz: number): void {
-    this.position.x += dx;
-    this.position.z += dz;
+    // El empuje entra como velocidad y se extingue solo: sin esto, dos tiros seguidos
+    // son un teletransporte y el Hostil aparece del otro lado de un Pilar.
+    this.position.x += dx + this.pushX * ctx.dt;
+    this.position.z += dz + this.pushZ * ctx.dt;
+    const decay = Math.exp(-ctx.dt / KNOCKBACK.decay);
+    this.pushX *= decay;
+    this.pushZ *= decay;
     ctx.pillars.resolve(this.position, this.radius);
     const limitX = ARENA.width / 2 - this.radius;
     const limitZ = ARENA.depth / 2 - this.radius;
@@ -264,6 +292,29 @@ export abstract class Enemy {
     this.position.z = THREE.MathUtils.clamp(this.position.z, -limitZ, limitZ);
     ctx.physics.move(this.body, this.position.x, this.radius, this.position.z);
     this.group.position.set(this.position.x, 0, this.position.z);
+  }
+
+  /**
+   * Empuja al Hostil en una direccion del plano. El Tanque resiste: es la diferencia
+   * entre sentirlo pesado y sentirlo inmune.
+   */
+  push(directionX: number, directionZ: number, strength: number): void {
+    if (this.dead || strength <= 0) return;
+    const resist = this.kind === "tank" ? KNOCKBACK.tankResistance : 1;
+    const amount = strength * resist;
+    this.pushX = directionX * amount;
+    this.pushZ = directionZ * amount;
+    this.lastPush = amount;
+  }
+
+  /** Empuje que le queda por recorrer. */
+  get pushSpeed(): number {
+    return Math.hypot(this.pushX, this.pushZ);
+  }
+
+  /** Ultimo empuje aplicado, en metros por segundo: lo lee el gate, no decae. */
+  get lastPushSpeed(): number {
+    return this.lastPush;
   }
 
   /** Direccion normalizada hacia el Jugador y distancia en el plano XZ. */

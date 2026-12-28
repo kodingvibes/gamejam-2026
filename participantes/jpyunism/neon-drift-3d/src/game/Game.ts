@@ -9,19 +9,33 @@ import {
   EVOLUTIONS,
   EVOLUTION_MIN_LEVEL,
   GAME,
+  HITSTOP,
+  KNOCKBACK,
   LOOP,
   LOOT,
+  OVERDRIVE_KINDS,
+  PHASE_WAKE,
   PLAYER,
-  POWERUP_TUNING,
+  REBOUND,
   RUNTIME,
+  SHAKE,
   TUTORIAL,
   WAVES,
   WEAPONS,
 } from "../core/Constants";
-import type { ElementKind, EliteKind, EnemyKind, PowerUpId, WeaponId } from "../core/Constants";
+import type {
+  ElementKind,
+  EliteKind,
+  EnemyKind,
+  OverdriveKind,
+  PowerUpId,
+  WeaponId,
+} from "../core/Constants";
+import { computeRunBuild } from "../core/RunBuild";
+import type { RunBuild } from "../core/RunBuild";
 import type { PowerUpOffer } from "../systems/LevelUp";
 import { RunState } from "../core/RunState";
-import type { RunSnapshot } from "../core/RunState";
+import type { BuffSnapshot, RunSnapshot } from "../core/RunState";
 import { viewportSize } from "../core/viewport";
 import { AudioEngine } from "../audio/AudioEngine";
 import { Arsenal } from "../systems/Arsenal";
@@ -47,6 +61,8 @@ import { MetaProgress } from "../store/MetaProgress";
 import { ControlSettings } from "../store/ControlSettings";
 import type { RunBonuses } from "../store/MetaProgress";
 import { Hud } from "../ui/Hud";
+import { DamageNumbers } from "../ui/DamageNumbers";
+import { EnemyBars } from "../ui/EnemyBars";
 import { GameOverOverlay } from "../ui/GameOverOverlay";
 import type { RunSummary } from "../ui/GameOverOverlay";
 import { LevelUpOverlay } from "../ui/LevelUpOverlay";
@@ -78,7 +94,10 @@ declare global {
 /** Aparicion avisada y todavia no creada: el anillo ya esta, el Hostil todavia no. */
 interface PendingSpawn {
   kind: EnemyKind;
-  statScale: number;
+  hpScale: number;
+  damageScale: number;
+  /** Escalado de velocidad de la Oleada en que se programo, no en la que entra. */
+  speedScale: number;
   elite: EliteKind | null;
   x: number;
   z: number;
@@ -88,6 +107,14 @@ interface PendingSpawn {
 
 /** Radio con el que el gancho de gate busca al Hostil a encenderle un estado. */
 const STATUS_PICK_RADIUS = 2;
+
+/** Como se llama cada Capsula en el HUD: son cuatro efectos distintos, no uno. */
+const OVERDRIVE_LABELS: Record<OverdriveKind, string> = {
+  cadence: "Hipercadencia",
+  triple: "Triple Abanico",
+  aegis: "Escudo Aegis",
+  magnet: "Pulso Iman",
+};
 
 /** Ganchos de verificacion: el gate de Playwright los usa, y solo existen en DEV. */
 export interface GameDebug {
@@ -114,6 +141,28 @@ export interface GameDebug {
   dashState(): { ready: boolean; active: boolean; remaining: number };
   /** Cuantos Esquives al Limite se cobraron en esta Run. */
   nearMisses(): number;
+  /** Hit-stops cobrados en esta Run. */
+  hitStops(): number;
+  /** Metros que se aparto el encuadre en el ultimo frame. */
+  shake(): number;
+  /** Multiplicador de velocidad de la Oleada en curso. */
+  waveSpeedScale(): number;
+  /** Empuje pendiente de un Hostil, en metros por segundo. */
+  enemyPush(id: number): number;
+  /** Rangos comprados en esta Run, con su tope. */
+  ranks(): { id: string; rank: number; max: number }[];
+  /** Capsula Overdrive activa, o null. */
+  overdriveKind(): string | null;
+  /** Nodos de Estela de Fase vivos. */
+  phaseNodes(): number;
+  /** Presupuesto del ultimo disparo: mide rebote, perforacion y empuje. */
+  lastShot(): { pierce: number; bounce: number; knockback: number } | null;
+  /** Prende o apaga sacudida y hit-stop: es el ajuste, sin pasar por el panel. */
+  setScreenShake(on: boolean): void;
+  /** Etiquetas de dano dibujadas ahora mismo: el gate mide el feedback del golpe. */
+  damageNumbers(): number;
+  /** Barras de vida de Hostiles heridos dibujadas ahora mismo. */
+  enemyBars(): number;
   /** Planta un Hostil y devuelve su id: el gate lo sigue aunque se mueva. */
   spawnEnemyAt(kind: EnemyKind, x: number, z: number, elite?: EliteKind | null): number;
   grantCoins(amount: number): void;
@@ -135,6 +184,8 @@ export interface GameDebug {
   forceHorde(): string;
   /** Avisos de aparicion todavia sin resolver. */
   pendingSpawns(): number;
+  /** Apariciones encoladas por la Oleada que todavia no se avisaron. */
+  queued(): number;
   /** Hostiles vivos con su vida y su estado elemental: el gate mide dano y sinergias. */
   enemies(): {
     id: number;
@@ -143,6 +194,8 @@ export interface GameDebug {
     elite: EliteKind | null;
     hp: number;
     maxHp: number;
+    /** Dano por golpe ya escalado: el gate mide a los jefes con esto. */
+    damage: number;
     x: number;
     z: number;
     burning: boolean;
@@ -157,7 +210,7 @@ export interface GameDebug {
   /** Piezas de Botin en el piso. */
   lootCount(): number;
   /** Suelta una pieza de Botin a mano, para medir la recogida. */
-  spawnLoot(kind: string, x: number, z: number): void;
+  spawnLoot(kind: string, x: number, z: number, variant?: string): void;
   /** Aplica dano a un Hostil por id: el gate arma cadenas de bajas sin apuntar. */
   hurtEnemy(id: number, amount: number): boolean;
   /** Enciende un estado en el Hostil mas cercano a un punto. Devuelve si encontro alguno. */
@@ -202,11 +255,20 @@ export class Game {
   private readonly tutorialSpawn = new THREE.Vector3();
   private readonly threats = new ThreatArrows();
   private readonly loot: Loot = new Loot(this.scene);
-  /** Fin del estado Overdrive que da una Capsula: dispara mas seguido y pega mas. */
+  /** Fin del estado Overdrive que da una Capsula, y cual de las cuatro es. */
   private overdriveUntil = 0;
+  private overdriveKind: OverdriveKind | null = null;
+  /** Build vigente del Run: se recalcula al subir un rango, no por frame. */
+  private build: RunBuild = computeRunBuild(new Map());
+  /** Nodos de Estela de Fase vivos: Electrifican al que los pise. */
+  private readonly phaseNodes: { x: number; z: number; until: number }[] = [];
+  /** Ultimo disparo resuelto: instrumento del gate, no gameplay. */
+  private lastShot: { pierce: number; bounce: number; knockback: number } | null = null;
   /** Avisos de aparicion en curso: la Oleada llega anunciada, no de sorpresa. */
   private readonly pendingSpawns: PendingSpawn[] = [];
   private readonly hud: Hud;
+  private readonly damageNumbers: DamageNumbers;
+  private readonly enemyBars: EnemyBars;
   private readonly menuOverlay: MenuOverlay;
   private readonly levelUpOverlay = new LevelUpOverlay();
   private readonly gameOverOverlay: GameOverOverlay;
@@ -225,6 +287,8 @@ export class Game {
   private readonly aimPoint = new THREE.Vector3();
   private readonly aimOffset = new THREE.Vector3();
   private readonly moveVector = new THREE.Vector2();
+  /** Scratch de la proyeccion a pantalla de la capa de impacto. */
+  private readonly projectScratch = new THREE.Vector3();
   private readonly enemyContext: EnemyStepContext;
   private touch: TouchControls | null = null;
   private renderLayer: RenderLayer | null = null;
@@ -249,6 +313,11 @@ export class Game {
   private shotBonus = 1;
   private combustionReadyAt = 0;
   private chainReadyAt = 0;
+  /** Hit-stop: instante hasta el que la simulacion esta congelada, y su cooldown. */
+  private hitStopUntil = 0;
+  private hitStopReadyAt = 0;
+  /** Hit-stops cobrados: instrumento del gate, no gameplay. */
+  private hitStops = 0;
 
   private arsenal: Arsenal;
   private loadout: [WeaponId, WeaponId] = [...DEFAULT_LOADOUT];
@@ -291,6 +360,12 @@ export class Game {
     // del Jugador y el de los disparos enemigos.
     this.bullets.setBlockerTest(this.blockerTest);
     this.enemyProjectiles.setBlockerTest(this.blockerTest);
+    // Rebote y cobertura suenan distinto: son el aviso de que el tiro no llego.
+    this.bullets.setSeekSink((from, ignore) => this.seekRicochetTarget(from, ignore));
+    this.bullets.setEventSink((event) => {
+      if (event === "ricochet") this.audio.ricochet();
+      else this.audio.obstacle();
+    });
     this.bullets.setZoneSink((zone, center) => {
       this.effects.spawnFireZone(
         center,
@@ -307,6 +382,16 @@ export class Game {
       onSwapWeapon: () => this.swapWeapon(),
       onToggleMute: () => this.toggleMute(),
     });
+    // Capa de impacto: los numeros de dano y las barras de vida se dibujan en pantalla,
+    // no en el canvas, porque escalarlos con la camara los haria ilegibles.
+    const hitLayer = document.createElement("div");
+    hitLayer.id = "hud-hits";
+    hitLayer.style.position = "fixed";
+    hitLayer.style.inset = "0";
+    hitLayer.style.pointerEvents = "none";
+    document.body.appendChild(hitLayer);
+    this.damageNumbers = new DamageNumbers(hitLayer);
+    this.enemyBars = new EnemyBars(hitLayer);
     this.menuOverlay = new MenuOverlay(this.meta);
     this.gameOverOverlay = new GameOverOverlay(this.meta);
     this.shopOverlay = new ShopOverlay(this.meta);
@@ -388,7 +473,10 @@ export class Game {
     const dt = Math.min(LOOP.maxDelta, Math.max(0, delta));
     this.time += dt;
 
-    if (this.screen === "run" && !this.frozen) this.simulate(dt);
+    // El hit-stop congela la simulacion sin congelar el reloj: es un instante de peso,
+    // no una pausa.
+    const stopped = this.time < this.hitStopUntil;
+    if (this.screen === "run" && !this.frozen && !stopped) this.simulate(dt);
     this.renderFrame();
   };
 
@@ -401,12 +489,9 @@ export class Game {
   private simulate(dt: number): void {
     const state = this.state;
     state.elapsed += dt;
-    // Relojes de las Mejoras temporizadas: sin esto, todo lo que el Jugador elige dura
-    // la Run entera y la curva de dificultad deja de existir.
-    this.levelUp.update(dt);
     this.updateAim();
 
-    const speed = this.bonuses.speedMultiplier * this.levelUp.speedMultiplier;
+    const speed = this.bonuses.speedMultiplier * this.build.speedMultiplier;
     this.input.moveVector(this.moveVector);
     // Durante el dash manda la direccion capturada y la velocidad es fija: es una esquiva,
     // no una mejora de movimiento, asi que no hereda las Mejoras de velocidad.
@@ -448,6 +533,7 @@ export class Game {
     }
     this.state.updateChain(dt);
     this.collectLoot(dt);
+    this.updatePhaseNodes();
     this.applyMultipliers();
     // La Quemadura tickea sola: el Hostil pierde vida aunque nadie lo vuelva a tocar.
     for (const enemy of [...this.enemies]) {
@@ -456,6 +542,7 @@ export class Game {
       if (burn > 0) this.damageEnemy(enemy, burn);
     }
     this.updateDying(dt);
+    this.updateHitFeedback(dt);
 
     const projectileDamage = this.enemyProjectiles.update(dt, this.player.position, PLAYER.radius);
     if (projectileDamage > 0) this.hurtPlayer(projectileDamage);
@@ -467,7 +554,7 @@ export class Game {
       this.audio.wave();
     }
 
-    const maxShield = PLAYER.shield + this.bonuses.shieldBonus + this.levelUp.shieldBonus;
+    const maxShield = PLAYER.shield + this.bonuses.shieldBonus + this.build.shieldBonus;
     state.updateShield(
       dt,
       maxShield,
@@ -477,6 +564,8 @@ export class Game {
     this.player.setShield(maxShield > 0 ? state.shield / maxShield : 0);
     this.player.setInvulnerable(this.time < this.invulnerableUntil || this.time < this.graceUntil);
     this.player.syncVisual(this.time);
+    // El ajuste se relee cada frame: apagarlo en Ajustes tiene efecto en el acto.
+    this.cameraRig.setShakeEnabled(this.controls.current.screenShake);
     this.cameraRig.follow(this.player.position, dt);
     this.reticle.update(dt);
     this.updateTutorial();
@@ -498,24 +587,65 @@ export class Game {
       { name: second.name, cooldown: second.cooldownLeft(this.time) },
     ];
     // Lo visible se calcula antes de publicar: el snapshot es lo que leen HUD y gate.
-    const buffs: Array<{ id: string; name: string; remaining: number; duration: number }> =
-      this.levelUp.activeTimed();
+    const buffs: BuffSnapshot[] = this.levelUp.activeRanks();
     if (this.time < this.overdriveUntil) {
       buffs.push({
         id: "overdrive",
-        name: "Overdrive",
+        name: OVERDRIVE_LABELS[this.overdriveKind ?? "cadence"],
         remaining: this.overdriveUntil - this.time,
         duration: LOOT.overdriveDuration,
       });
     }
     state.buffs = buffs;
     state.horde = this.waves.hordeActive ? this.waves.hordeLabel : null;
+    state.dashRemaining = Math.max(0, this.dashReadyAt - this.time);
+    state.swapRemaining = Math.max(0, this.hotSwapReadyAt - this.time);
     this.publish();
     this.hud.update(state.snapshot());
   }
 
   private publish(): void {
     window.__NEON_DRIFT__ = this.state.snapshot();
+  }
+
+  /** Mundo a pixeles CSS: la capa de impacto trabaja en pantalla, con la Y hacia abajo. */
+  private projectToScreen(x: number, y: number, z: number): { x: number; y: number } | null {
+    const projected = this.projectScratch.set(x, y, z).project(this.cameraRig.camera);
+    if (projected.z > 1) return null;
+    const size = viewportSize();
+    return {
+      x: ((projected.x + 1) / 2) * size.width,
+      y: ((1 - projected.y) / 2) * size.height,
+    };
+  }
+
+  /**
+   * Feedback de golpe: numeros de dano sobre los Hostiles y la barra del Tanque herido.
+   * El Tanque es el unico con vida suficiente para que la barra diga algo.
+   */
+  private updateHitFeedback(dt: number): void {
+    this.damageNumbers.update(dt);
+    const bars: { id: number; x: number; y: number; fraction: number }[] = [];
+    for (const enemy of this.enemies) {
+      if (enemy.dead || enemy.kind !== "tank" || enemy.hp >= enemy.maxHp) continue;
+      const point = this.projectToScreen(enemy.position.x, RUNTIME.enemyScreenHeight, enemy.position.z);
+      if (point === null) continue;
+      bars.push({ id: enemy.id, x: point.x, y: point.y, fraction: enemy.hp / enemy.maxHp });
+      if (bars.length >= 4) break;
+    }
+    this.enemyBars.set(bars);
+  }
+
+  /** Numero de dano sobre el Hostil: sin el, el golpe no dice cuanto pego. */
+  private spawnDamageNumber(enemy: Enemy, amount: number): void {
+    const rounded = Math.round(amount);
+    if (rounded < 1) return;
+    const size = viewportSize();
+    const point = this.projectToScreen(enemy.position.x, RUNTIME.enemyScreenHeight, enemy.position.z);
+    if (point === null) return;
+    // Fuera del encuadre no se dibuja: una etiqueta en el borde miente sobre donde pego.
+    if (point.x < 0 || point.y < 0 || point.x > size.width || point.y > size.height) return;
+    this.damageNumbers.spawn(point.x, point.y, String(rounded));
   }
 
   private updateAim(): void {
@@ -658,9 +788,7 @@ export class Game {
     const origin = this.player.position.clone();
     origin.y = RUNTIME.projectileHeight;
     origin.addScaledVector(direction, PLAYER.radius + spec.radius + RUNTIME.spawnMargin);
-    const fan = this.levelUp.has("triple-shot")
-      ? [-RUNTIME.tripleSpread, 0, RUNTIME.tripleSpread]
-      : [0];
+    const fan = this.shotFan();
     if (fan.length > 1) this.arsenal.fireFan(this, origin, direction, fan, this.time);
     else this.arsenal.fire(this, origin, direction, this.time);
     this.shotBonus = 1;
@@ -669,16 +797,24 @@ export class Game {
   spawnProjectile(spec: ProjectileSpec): void {
     if (this.bullets.count >= GAME.maxProjectiles) return;
     if (this.shotBonus !== 1) spec.damage *= this.shotBonus;
+    // El empuje es del Arma: viaja igual por el rebote y por la perforacion.
+    spec.knockback = KNOCKBACK[this.arsenal.active.id];
     // La Evolucion regala propiedades de proyectil; el dano ya viaja en los multiplicadores.
     const evolution = this.arsenal.active.evolution;
     if (evolution !== null) {
-      if (evolution.pierce === true) spec.pierce = true;
-      if (evolution.bounce === true) spec.bounce = true;
+      if (evolution.pierce !== undefined) spec.pierce = evolution.pierce;
+      if (evolution.bounce !== undefined) spec.bounce = evolution.bounce;
       if (evolution.blastRadius !== undefined) spec.blastRadius = evolution.blastRadius;
       if (evolution.rangeMul !== undefined) spec.range *= evolution.rangeMul;
     }
-    if (!spec.pierce) spec.pierce = this.levelUp.has("piercing-shots");
-    if (!spec.bounce) spec.bounce = this.levelUp.has("bouncing-shots");
+    // Rebotes y perforaciones son presupuesto: se suman a los que trae el Arma.
+    spec.pierce = (spec.pierce ?? 0) + this.build.pierces;
+    spec.bounce = (spec.bounce ?? 0) + this.build.bounces;
+    this.lastShot = {
+      pierce: spec.pierce ?? 0,
+      bounce: spec.bounce ?? 0,
+      knockback: spec.knockback ?? 0,
+    };
     this.bullets.spawn(spec);
   }
 
@@ -701,7 +837,15 @@ export class Game {
       const distance = Math.hypot(dx, dz);
       if (distance > reach + enemy.radius) continue;
       if (distance >= 1e-4 && (dx * direction.x + dz * direction.z) / distance < cosLimit) continue;
-      this.damageEnemy(enemy, damage * this.shotBonus);
+      // El cono tambien empuja: el Electrico separa a los que se amontonan.
+      const push = KNOCKBACK[this.arsenal.active.id];
+      this.damageEnemy(
+        enemy,
+        damage * this.shotBonus,
+        distance > 1e-4 ? dx / distance : 0,
+        distance > 1e-4 ? dz / distance : 0,
+        push,
+      );
       // El estado se aplica despues: el golpe que electrifica no cobra su propia vulnerabilidad.
       if (element && !enemy.dead) applyElement(enemy.status, element, this.time);
       hits += 1;
@@ -714,12 +858,24 @@ export class Game {
     radius: number,
     damage: number,
     element?: ElementKind,
+    knockback = 0,
   ): number {
     let hits = 0;
     for (const enemy of [...this.enemies]) {
       if (enemy.dead) continue;
-      if (Math.hypot(enemy.position.x - center.x, enemy.position.z - center.z) > radius + enemy.radius) continue;
-      this.damageEnemy(enemy, damage);
+      const dx = enemy.position.x - center.x;
+      const dz = enemy.position.z - center.z;
+      const distance = Math.hypot(dx, dz);
+      if (distance > radius + enemy.radius) continue;
+      // El empuje de una explosion sale del centro: aleja, no empuja en una direccion fija.
+      const push = distance > 1e-4 ? knockback : 0;
+      this.damageEnemy(
+        enemy,
+        damage,
+        push > 0 ? dx / distance : 0,
+        push > 0 ? dz / distance : 0,
+        push,
+      );
       if (element && !enemy.dead) applyElement(enemy.status, element, this.time);
       hits += 1;
     }
@@ -752,7 +908,8 @@ export class Game {
         // lo cobra antes de repartir el area.
         if (direct && !hit.element) this.detonateStatuses(direct, hit.damage);
         this.effects.spawnBlast(hit.position, hit.blastRadius);
-        this.damageRadius(hit.position, hit.blastRadius, hit.damage);
+        // La explosion empuja desde su centro: lo que sobrevive sale despedido.
+        this.damageRadius(hit.position, hit.blastRadius, hit.damage, undefined, KNOCKBACK.grenade);
         this.audio.kill();
         continue;
       }
@@ -760,7 +917,14 @@ export class Game {
       if (!enemy) continue;
       // Se lee el estado ANTES del golpe: si este lo mata, la detonacion igual ocurre.
       if (!hit.element) this.detonateStatuses(enemy, hit.damage);
-      this.damageEnemy(enemy, hit.damage);
+      const strength = hit.knockback ?? 0;
+      this.damageEnemy(
+        enemy,
+        hit.damage,
+        strength > 0 ? hit.direction.x : 0,
+        strength > 0 ? hit.direction.z : 0,
+        strength,
+      );
       if (hit.element && !enemy.dead) applyElement(enemy.status, hit.element, this.time);
     }
   }
@@ -780,8 +944,17 @@ export class Game {
     if (this.time < this.combustionReadyAt) return;
     this.combustionReadyAt = this.time + ELEMENTAL.combustionCooldown;
     this.effects.spawnBlast(position, ELEMENTAL.combustionRadius);
-    this.damageRadius(position, ELEMENTAL.combustionRadius, ELEMENTAL.combustionDamage);
-    this.audio.kill();
+    // Catalizador Elemental: la Combustion pega un 35% mas por rango.
+    const hits = this.damageRadius(
+      position,
+      ELEMENTAL.combustionRadius,
+      ELEMENTAL.combustionDamage * (1 + 0.35 * this.build.catalystRanks),
+      undefined,
+      KNOCKBACK.grenade,
+    );
+    this.audio.combustion();
+    // Cobrar dos o mas en el mismo estallido es el momento que el Jugador vino a buscar.
+    if (hits >= 2) this.hitStop();
   }
 
   /** Arco en Cadena: desde un electrificado hacia los Hostiles mas cercanos. */
@@ -797,24 +970,35 @@ export class Game {
             candidate.position.z - source.position.z,
           ) <= ELEMENTAL.chainRadius,
       )
-      .slice(0, ELEMENTAL.chainTargets);
+      // Catalizador Elemental suma un objetivo por rango al Arco en Cadena.
+      .slice(0, ELEMENTAL.chainTargets + this.build.catalystRanks);
     if (targets.length === 0) return;
     this.chainReadyAt = this.time + ELEMENTAL.chainCooldown;
     const damage = hitDamage * ELEMENTAL.chainDamageRatio;
+    this.audio.arcChain();
     for (const target of targets) {
       this.effects.spawnArc(source.position, target.position);
       this.damageEnemy(target, damage);
     }
   }
 
-  private damageEnemy(enemy: Enemy, amount: number): void {
+  private damageEnemy(
+    enemy: Enemy,
+    amount: number,
+    pushX = 0,
+    pushZ = 0,
+    pushStrength = 0,
+  ): void {
     if (enemy.dead) return;
+    if (pushStrength > 0) enemy.push(pushX, pushZ, pushStrength);
     const position = enemy.position.clone();
     // Electrificado vuelve vulnerable a todo lo que recibe, sin importar la fuente.
     const scaled = isShocked(enemy.status, this.time)
       ? amount * ELEMENTAL.shockVulnerability
       : amount;
     const killed = enemy.hit(scaled);
+    this.spawnDamageNumber(enemy, scaled);
+    if (killed) this.enemyBars.clear();
     if (!killed) {
       this.audio.hit();
       return;
@@ -828,12 +1012,19 @@ export class Game {
 
   private onKill(position: THREE.Vector3, enemy: Enemy): void {
     this.audio.kill();
+    // Un Tanque o una Elite muriendo pesa: sin esto, matar lo mas grande se siente igual
+    // que matar un Chaser.
+    if (enemy.kind === "tank" || enemy.elite !== null) {
+      this.hitStop();
+      this.cameraRig.shake(SHAKE.heavyDuration, SHAKE.heavyMagnitude);
+    }
     // La Racha se cuenta al matar pero se COBRA al recoger: hay que ir a buscarlo.
     this.state.registerChainKill();
     this.dropLoot(position, enemy);
-    if (this.levelUp.has("explosion-on-kill")) {
-      this.damageRadius(position, POWERUP_TUNING.explosionRadius, POWERUP_TUNING.explosionDamage);
-      this.effects.spawnBlast(position, POWERUP_TUNING.explosionRadius);
+    const blast = this.build.deathBlast;
+    if (blast !== null) {
+      this.damageRadius(position, blast.radius, blast.damage, undefined, KNOCKBACK.grenade);
+      this.effects.spawnBlast(position, blast.radius);
     }
     if (this.state.registerKill()) this.openLevelUp();
   }
@@ -864,25 +1055,30 @@ export class Game {
       this.loot.spawn("repair", position, 1);
     }
     const capsule = elite ? 1 : tank ? LOOT.overdriveTankChance : LOOT.overdriveChance;
-    if (Math.random() < capsule) this.loot.spawn("overdrive", position, 1);
+    if (Math.random() < capsule) {
+      const kind = OVERDRIVE_KINDS[Math.floor(Math.random() * OVERDRIVE_KINDS.length)];
+      this.loot.spawn("overdrive", position, 1, kind);
+    }
   }
 
   /** Lo que el Jugador acaba de pisar: aca se cobra la Racha y se aplican los efectos. */
   private collectLoot(dt: number): void {
-    for (const picked of this.loot.update(dt, this.player.position, this.time)) {
+    const magnet = LOOT.magnetRadius + this.build.magnetBonus;
+    for (const picked of this.loot.update(dt, this.player.position, this.time, magnet)) {
       if (picked.kind === "credits") {
-        this.state.coins += Math.round(picked.amount * this.state.comboMultiplier);
+        // El valor del Credito lo suben la Racha y el Campo Magnetico.
+        this.state.coins += Math.round(
+          picked.amount * this.state.comboMultiplier * this.build.creditsMultiplier,
+        );
         this.audio.coin();
         continue;
       }
       if (picked.kind === "repair") {
         this.state.heal(LOOT.repairAmount);
+        this.audio.pickup();
         continue;
       }
-      // Capsula Overdrive: estado corto, escudo lleno y un aviso en el HUD.
-      this.overdriveUntil = this.time + LOOT.overdriveDuration;
-      this.state.shield = this.maxShield();
-      this.audio.levelUp();
+      this.applyOverdrive(picked.variant ?? "cadence");
     }
   }
 
@@ -917,7 +1113,22 @@ export class Game {
     if (dealt > 0) this.state.breakChain(this.state.hp < hpBefore);
     this.invulnerableUntil = this.time + PLAYER.iFrames;
     if (dealt > 0) this.audio.damage();
+    // El golpe recibido sacude: es el aviso mas barato de que algo dolio.
+    this.cameraRig.shake(SHAKE.hurtDuration, SHAKE.hurtMagnitude);
     if (!this.state.alive) this.endRun();
+  }
+
+  /**
+   * Congela el bucle un instante al cobrar un golpe grande. El cooldown evita que una
+   * Horda entera deje el juego a camara lenta, y el ajuste de sacudida lo apaga junto
+   * con la sacudida: son el mismo gesto de impacto.
+   */
+  private hitStop(): void {
+    if (!this.controls.current.screenShake) return;
+    if (this.time < this.hitStopReadyAt) return;
+    this.hitStopUntil = this.time + HITSTOP.duration;
+    this.hitStopReadyAt = this.time + HITSTOP.cooldown;
+    this.hitStops += 1;
   }
 
   // ---------------------------------------------------------------- oleadas
@@ -931,7 +1142,9 @@ export class Game {
     this.effects.spawnTelegraph(point, ENEMY.tank.radius, WAVES.spawnTelegraph);
     this.pendingSpawns.push({
       kind: order.kind,
-      statScale: order.statScale,
+      hpScale: order.hpScale,
+      damageScale: order.damageScale,
+      speedScale: order.speedScale,
       elite: order.elite,
       x: point.x,
       z: point.z,
@@ -945,7 +1158,15 @@ export class Game {
       const pending = this.pendingSpawns[index];
       if (this.time < pending.at) continue;
       this.pendingSpawns.splice(index, 1);
-      this.addEnemy(pending.kind, pending.x, pending.z, pending.statScale, pending.elite);
+      this.addEnemy(
+        pending.kind,
+        pending.x,
+        pending.z,
+        pending.hpScale,
+        pending.damageScale,
+        pending.elite,
+        pending.speedScale,
+      );
     }
   }
 
@@ -967,9 +1188,9 @@ export class Game {
     );
   }
 
-  private spawnEnemy(kind: EnemyKind, distance?: number, statScale = this.waves.statScale): void {
+  private spawnEnemy(kind: EnemyKind, distance?: number): void {
     const point = this.spawnPoint(distance);
-    this.addEnemy(kind, point.x, point.z, statScale, null);
+    this.addEnemy(kind, point.x, point.z, this.waves.hpScale, this.waves.damageScale);
   }
 
 
@@ -978,11 +1199,13 @@ export class Game {
     kind: EnemyKind,
     x: number,
     z: number,
-    statScale: number,
+    hpScale: number,
+    damageScale: number,
     elite: EliteKind | null = null,
+    speedScale: number = this.waves.speedScale,
   ): Enemy | null {
     if (this.enemies.length >= GAME.maxEnemies) return null;
-    const enemy = createEnemy(kind, this.scene, this.physics, x, z, statScale);
+    const enemy = createEnemy(kind, this.scene, this.physics, x, z, hpScale, damageScale, speedScale);
     if (elite) enemy.setElite(elite);
     // Siempre un clon: un mismo Object3D no puede estar en dos lugares, y el acento
     // emisivo de faccion se copia por instancia (el flash de golpe es de cada Enemigo).
@@ -1048,8 +1271,7 @@ export class Game {
       return;
     }
     this.levelUp.pick(id);
-    if (id === "shield-boost") this.state.shield = this.maxShield();
-    if (id === "temp-shield") this.tempShield = true;
+    this.refreshBuild();
     this.applyMultipliers();
     this.state.completeLevel();
     this.state.levelingUp = false;
@@ -1070,17 +1292,107 @@ export class Game {
   }
 
   private maxShield(): number {
-    return PLAYER.shield + this.bonuses.shieldBonus + this.levelUp.shieldBonus;
+    return PLAYER.shield + this.bonuses.shieldBonus + this.build.shieldBonus;
+  }
+
+  /** Recalcula el build del Run: es lo unico que miran las Armas, el HUD y la recompensa. */
+  private refreshBuild(): void {
+    this.build = this.levelUp.stats;
+  }
+
+  /**
+   * Hostil al que puede redirigirse un Proyectil que rebota: vivo, no golpeado todavia y
+   * con Linea de Vision. Sin la linea, el rebote seria un disparo a traves de la pared.
+   */
+  private seekRicochetTarget(
+    from: { x: number; z: number },
+    ignore: ReadonlySet<number>,
+  ): { x: number; z: number } | null {
+    let best: Enemy | null = null;
+    let bestDistance: number = REBOUND.seekRadius;
+    for (const enemy of this.enemies) {
+      if (enemy.dead || ignore.has(enemy.colliderHandle)) continue;
+      const distance = Math.hypot(enemy.position.x - from.x, enemy.position.z - from.z);
+      if (distance > bestDistance) continue;
+      if (!clearPath(from.x, from.z, enemy.position.x, enemy.position.z, this.pillars.pillars, 0)) {
+        continue;
+      }
+      bestDistance = distance;
+      best = enemy;
+    }
+    return best === null ? null : { x: best.position.x, z: best.position.z };
+  }
+
+  /**
+   * Angulos del disparo: Prisma de Disparo y el Overdrive Triple Abanico abren el mismo
+   * abanico, y las dos fuentes pueden estar activas a la vez.
+   */
+  private shotFan(): number[] {
+    const triple = this.build.sideShots > 0 || this.overdriveKind === "triple";
+    return triple ? [-RUNTIME.tripleSpread, 0, RUNTIME.tripleSpread] : [0];
+  }
+
+  /**
+   * Capsula Overdrive: cada una cambia el Run a su manera. Hipercadencia, Triple Abanico y
+   * Escudo Aegis duran quince segundos; el Pulso Iman es instantaneo.
+   */
+  private applyOverdrive(kind: OverdriveKind): void {
+    this.audio.overdrive();
+    if (kind === "aegis") {
+      this.state.shield = this.maxShield();
+      this.tempShield = true;
+      return;
+    }
+    if (kind === "magnet") {
+      this.loot.pullAll();
+      return;
+    }
+    // Renovar mueve el vencimiento; nunca apila el efecto.
+    this.overdriveKind = kind;
+    this.overdriveUntil = this.time + LOOT.overdriveDuration;
+  }
+
+  /**
+   * Estela de Fase: los nodos que dejo la Esquiva Electrifican al Hostil que los pise.
+   * Viven en Game porque son estado del Run, no un efecto de pantalla.
+   */
+  private updatePhaseNodes(): void {
+    if (this.phaseNodes.length === 0) return;
+    for (let index = this.phaseNodes.length - 1; index >= 0; index -= 1) {
+      const node = this.phaseNodes[index];
+      if (this.time >= node.until) {
+        this.phaseNodes.splice(index, 1);
+        continue;
+      }
+      for (const enemy of this.enemies) {
+        if (enemy.dead) continue;
+        if (Math.hypot(enemy.position.x - node.x, enemy.position.z - node.z) > PHASE_WAKE.radius) {
+          continue;
+        }
+        applyElement(enemy.status, "shock", this.time);
+      }
+    }
+  }
+
+  /** Planta los nodos de la Estela de Fase detras del camino de la Esquiva. */
+  private dropPhaseNodes(): void {
+    for (let index = 0; index < this.build.phaseWake; index += 1) {
+      const back = PHASE_WAKE.spacing * (index + 1);
+      const x = this.player.position.x - this.dashDirection.x * back;
+      const z = this.player.position.z - this.dashDirection.y * back;
+      this.phaseNodes.push({ x, z, until: this.time + PHASE_WAKE.duration });
+      this.effects.spawnTelegraph(new THREE.Vector3(x, 0, z), PHASE_WAKE.radius, PHASE_WAKE.duration);
+    }
   }
 
   private applyMultipliers(): void {
     // El Overdrive se lee del reloj: cuando vence, los multiplicadores vuelven solos.
-    const overdrive = this.time < this.overdriveUntil;
-    const damage = overdrive ? LOOT.overdriveDamage : 1;
-    const cadence = overdrive ? LOOT.overdriveCadence : 1;
+    const frenzy = this.time < this.overdriveUntil && this.overdriveKind === "cadence";
+    const damage = frenzy ? LOOT.overdriveDamage : 1;
+    const cadence = frenzy ? LOOT.overdriveCadence : 1;
     // Los multiplicadores son POR ARMA: solo la Evolucion de esa Arma la cambia.
-    const damageBase = this.bonuses.damageMultiplier * this.levelUp.damageMultiplier * damage;
-    const cadenceBase = this.bonuses.cadenceMultiplier * this.levelUp.cadenceMultiplier * cadence;
+    const damageBase = this.bonuses.damageMultiplier * this.build.damageMultiplier * damage;
+    const cadenceBase = this.bonuses.cadenceMultiplier * this.build.cadenceMultiplier * cadence;
     for (const weapon of this.arsenal.weapons) {
       weapon.setDamageMultiplier(damageBase * (weapon.evolution?.damageMul ?? 1));
       weapon.setCadenceMultiplier(cadenceBase * (weapon.evolution?.cadenceMul ?? 1));
@@ -1137,9 +1449,14 @@ export class Game {
     this.hotSwapReadyAt = 0;
     this.shotBonus = 1;
     this.overdriveUntil = 0;
+    this.overdriveKind = null;
+    this.phaseNodes.length = 0;
     this.loot.clear();
+    this.damageNumbers.clear();
+    this.enemyBars.clear();
     this.state.reset();
     this.levelUp.reset();
+    this.refreshBuild();
     this.bonuses = this.meta.bonuses();
     this.arsenal = new Arsenal(this.loadout);
     this.applyMultipliers();
@@ -1186,6 +1503,9 @@ export class Game {
     this.touch?.release();
     this.state.paused = false;
     this.meta.addCoins(this.state.coins);
+    // El record se graba ANTES de mostrar el Game Over: el overlay lo lee al abrirse,
+    // asi que registrarlo despues mostraria la marca vieja justo cuando se rompio.
+    this.meta.recordRun({ wave: this.state.wave, timeSec: this.state.elapsed });
     this.setHudVisible(false);
     this.pauseOverlay.hide();
     this.levelUpOverlay.hide();
@@ -1273,6 +1593,14 @@ export class Game {
     if (this.time >= this.hotSwapReadyAt) {
       this.hotSwapUntil = this.time + COMBO.hotSwapWindow;
       this.hotSwapReadyAt = this.time + COMBO.hotSwapCooldown;
+      this.audio.hotSwap();
+      // Turbina de Relevo: relevar devuelve Escudo y adelanta parte de la Esquiva.
+      if (this.build.swapShield > 0) {
+        this.state.shield = Math.min(this.maxShield(), this.state.shield + this.build.swapShield);
+        const refund = PLAYER.dashCooldown * (1 - this.build.driftCooldownMultiplier);
+        this.dashReadyAt = Math.max(this.time, this.dashReadyAt - refund);
+        this.audio.pickup();
+      }
     }
     this.syncHudState();
   }
@@ -1296,6 +1624,9 @@ export class Game {
       this.dashReadyAt = Math.max(0, this.dashReadyAt - COMBO.nearMissCooldownRefund);
       this.state.shield = Math.min(this.maxShield(), this.state.shield + COMBO.nearMissShield);
       this.state.extendChain(COMBO.nearMissExtension);
+      this.audio.nearMiss();
+      // Un Esquive al Limite es punteria de movimiento: merece su instante de peso.
+      this.hitStop();
       this.effects.spawnBlast(this.player.position, COMBO.nearMissRadius);
       return;
     }
@@ -1322,7 +1653,10 @@ export class Game {
     }
     this.dashUntil = this.time + PLAYER.dashDuration;
     this.dashReadyAt = this.time + PLAYER.dashCooldown;
+    this.audio.drift();
     this.nearMissUsed = false;
+    // Estela de Fase: la Esquiva deja nodos que Electrifican al que los pise.
+    if (this.build.phaseWake > 0) this.dropPhaseNodes();
     // La invulnerabilidad es la gracia del dash: es la unica forma de salir de un cerco sin dano.
     this.invulnerableUntil = Math.max(this.invulnerableUntil, this.time + PLAYER.dashIFrames);
   }
@@ -1350,7 +1684,14 @@ export class Game {
         return { x: direction.x, z: direction.z };
       },
       spawnEnemyAt: (kind, x, z, elite) =>
-        this.addEnemy(kind, x, z, this.waves.statScale, elite ?? null)?.id ?? -1,
+        this.addEnemy(
+          kind,
+          x,
+          z,
+          this.waves.hpScale,
+          this.waves.damageScale,
+          elite ?? null,
+        )?.id ?? -1,
       bulletPositions: () => this.bullets.positions(),
       autoFire: (on?: boolean) => {
         if (on !== undefined) this.controls.set("autoFire", on);
@@ -1363,6 +1704,19 @@ export class Game {
         remaining: Math.max(0, this.dashReadyAt - this.time),
       }),
       nearMisses: () => this.nearMisses,
+      hitStops: () => this.hitStops,
+      shake: () => this.cameraRig.shakeAmount,
+      waveSpeedScale: () => this.waves.speedScale,
+      ranks: () =>
+        this.levelUp
+          .activeRanks()
+          .map((buff) => ({ id: buff.id, rank: buff.rank ?? 0, max: buff.maxRank ?? 0 })),
+      overdriveKind: () => this.overdriveKind,
+      phaseNodes: () => this.phaseNodes.length,
+      lastShot: () => this.lastShot,
+      setScreenShake: (on) => this.controls.set("screenShake", on),
+      damageNumbers: () => this.damageNumbers.active,
+      enemyBars: () => this.enemyBars.active,
       artStatus: () => ({
         player: this.player.hasModel(),
         enemies: this.enemies.length,
@@ -1420,18 +1774,27 @@ export class Game {
             kind: enemy.kind,
             hp: enemy.hp,
             maxHp: enemy.maxHp,
+            damage: enemy.damage,
             x: enemy.position.x,
             z: enemy.position.z,
             elite: enemy.elite,
             burning: isBurning(enemy.status, this.time),
             shocked: isShocked(enemy.status, this.time),
           })),
-      spawnTelegraphed: (kind) => this.spawnFromWave({ kind, statScale: this.waves.statScale, elite: null }),
+      spawnTelegraphed: (kind) =>
+        this.spawnFromWave({
+          kind,
+          hpScale: this.waves.hpScale,
+          damageScale: this.waves.damageScale,
+          speedScale: this.waves.speedScale,
+          elite: null,
+        }),
       forceHorde: () => {
         this.waves.beginHorde();
         return this.waves.hordeId ?? "";
       },
       pendingSpawns: () => this.pendingSpawns.length,
+      queued: () => this.waves.pendingCount,
       setLevel: (level) => {
         this.state.level = Math.max(1, Math.floor(level));
       },
@@ -1444,8 +1807,17 @@ export class Game {
           evolution: weapon.evolution?.id ?? null,
         })),
       lootCount: () => this.loot.count,
-      spawnLoot: (kind, x, z) =>
-        this.loot.spawn(kind as "credits" | "repair" | "overdrive", new THREE.Vector3(x, 0, z), 1),
+      spawnLoot: (kind, x, z, variant) =>
+        this.loot.spawn(
+          kind as "credits" | "repair" | "overdrive",
+          new THREE.Vector3(x, 0, z),
+          1,
+          variant as OverdriveKind | undefined,
+        ),
+      enemyPush: (id) => {
+        const target = this.enemies.find((enemy) => enemy.id === id && !enemy.dead);
+        return target === undefined ? 0 : target.lastPushSpeed;
+      },
       hurtEnemy: (id, amount) => {
         const target = this.enemies.find((enemy) => enemy.id === id && !enemy.dead);
         if (target === undefined) return false;
@@ -1475,10 +1847,14 @@ export class Game {
       // Los Hostiles de la Oleada golpean al Jugador y le dejan i-frames abiertos: medir
       // cobertura con ese ruido encima da un resultado que depende del reloj.
       clearEnemies: () => {
-        for (const enemy of this.enemies) {
-          enemy.hp = 0;
-          enemy.dead = true;
+        // Se retiran de verdad: un cadaver conserva su collider, y el barrido de un
+        // disparo posterior lo encontraria primero y mataria la bala contra un fantasma.
+        for (const enemy of [...this.enemies]) {
+          this.enemiesByHandle.delete(enemy.colliderHandle);
+          enemy.dispose(this.scene, this.physics);
         }
+        this.enemies.length = 0;
+        this.dying.length = 0;
       },
       enemyShots: () => this.enemyProjectiles.count,
       pickPowerUp: (id) => this.pickPowerUp(id),

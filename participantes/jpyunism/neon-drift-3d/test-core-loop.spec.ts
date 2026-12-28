@@ -327,29 +327,31 @@ test("avisa con una flecha la amenaza que quedo fuera de cuadro", async ({ page 
   // La camara ve 20 x 12.5 m: a 30 m el Tank solo existe para el aviso del borde.
   await expect(page.locator("#threat-arrows .threat-arrow").first()).toBeVisible({ timeout: 10000 });
 });
-test("las Mejoras temporizadas corren su reloj y el HUD las muestra", async ({ page }) => {
+test("las Mejoras de Nivel son permanentes y el HUD cuenta rangos, no relojes", async ({ page }) => {
   await startRun(page);
 
-  // Una Mejora con reloj: la velocidad dura 30 s. El bug era que el reloj no se movia,
-  // asi que todo lo elegido duraba la Run entera.
-  await page.evaluate(() => window.__NEON_DRIFT_DEBUG__!.pickPowerUp("speed-boost"));
-  await page.waitForFunction(() => (window.__NEON_DRIFT__?.buffs.length ?? 0) === 1, null, {
-    timeout: 5000,
+  // ADR 0019: el Level-up ya no reparte relojes de 15-30 s. Cuatro veces la misma Mejora
+  // deja rango 3, que es su tope, y el HUD lo muestra como progreso acumulado.
+  await page.evaluate(() => {
+    const debug = window.__NEON_DRIFT_DEBUG__!;
+    debug.pickPowerUp("neon-thrusters");
+    debug.pickPowerUp("neon-thrusters");
+    debug.pickPowerUp("neon-thrusters");
+    debug.pickPowerUp("neon-thrusters");
   });
-  const first = await page.evaluate(() => window.__NEON_DRIFT__!.buffs[0].remaining);
-  expect(first).toBeGreaterThan(0);
-
-  // La ficha con barra aparece arriba a la izquierda y solo cuenta lo temporizado.
-  await expect(page.locator("#hud-buffs .hud-buff:not([hidden])")).toHaveCount(1);
 
   await page.waitForFunction(
-    (before) => {
-      const buff = window.__NEON_DRIFT__?.buffs[0];
-      return buff !== undefined && buff.remaining < before - 0.4;
-    },
-    first,
+    () => (window.__NEON_DRIFT__?.buffs ?? []).some((buff) => buff.rank === 3 && buff.maxRank === 3),
+    null,
     { timeout: 5000 },
   );
+  await expect(page.locator("#hud-buffs .hud-buff:not([hidden])")).toHaveCount(1);
+  await expect(page.locator("#hud-buffs")).toContainText("x3");
+
+  // No se agota: el rango sigue ahi despues de un rato.
+  await page.waitForTimeout(700);
+  const rank = await page.evaluate(() => window.__NEON_DRIFT__?.buffs[0].rank ?? 0);
+  expect(rank).toBe(3);
 });
 
 /** Pilar mas cercano al Jugador: el escenario de cobertura de los dos casos de abajo. */
@@ -972,8 +974,9 @@ test("una Capsula Overdrive se recoge y aparece como Mejora en el HUD", async ({
     debug.spawnLoot("overdrive", state.playerX + 0.4, state.playerZ);
   });
 
+  // Cada Capsula se anuncia con su propio nombre: son cuatro efectos distintos.
   await page.waitForFunction(
-    () => (window.__NEON_DRIFT__?.buffs ?? []).some((buff) => buff.name === "Overdrive"),
+    () => (window.__NEON_DRIFT__?.buffs ?? []).some((buff) => buff.id === "overdrive"),
     null,
     { timeout: 5000 },
   );

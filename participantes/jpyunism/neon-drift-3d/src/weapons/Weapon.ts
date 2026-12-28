@@ -18,10 +18,12 @@ export interface ProjectileSpec {
   damage: number;
   range: number;
   color: number;
-  /** Atraviesa enemigos sin morir. */
-  pierce?: boolean;
-  /** Rebota una vez en los bordes de la Arena. */
-  bounce?: boolean;
+  /** Enemigos que atraviesa sin morir: es un presupuesto, no un interruptor. */
+  pierce?: number;
+  /** Empuje que aplica al impactar, en metros por segundo. */
+  knockback?: number;
+  /** Rebotes que le quedan antes de morir. */
+  bounce?: number;
   /** Explota al tocar o al vencer: Game aplica el dano en area. */
   blastRadius?: number;
   /** Fusible en segundos: si no toca nada, explota igual. */

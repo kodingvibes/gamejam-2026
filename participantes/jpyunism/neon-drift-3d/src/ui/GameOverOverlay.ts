@@ -40,7 +40,9 @@ function stat(id: string, label: string): [HTMLElement, HTMLElement] {
 
 /**
  * Pantalla de fin de Run: las cifras de la partida, las monedas que quedan
- * guardadas y las tres salidas. Las teclas R (reiniciar), S (tienda) y M
+ * guardadas, los records de la cuenta y las tres salidas. La escritura del
+ * record es de Game.endRun: aca solo se lee, o el Game Over se auto-premiaria
+ * una marca que todavia no cerro. Las teclas R (reiniciar), S (tienda) y M
  * (menu) se escuchan en captura para que el Input del juego no las repita.
  */
 export class GameOverOverlay {
@@ -51,6 +53,8 @@ export class GameOverOverlay {
   private readonly kills: HTMLElement;
   private readonly coins: HTMLElement;
   private readonly total: HTMLElement;
+  private readonly bestWave: HTMLElement;
+  private readonly bestTime: HTMLElement;
   private actions: GameOverActions | null = null;
   private release: (() => void) | null = null;
 
@@ -72,6 +76,14 @@ export class GameOverOverlay {
       stack("gameover-stat gameover-stat--total", el("span", "gameover-label", "Total"), total),
     );
 
+    const [bestWaveRow, bestWave] = stat("gameover-best-wave", "Mejor oleada");
+    const [bestTimeRow, bestTime] = stat("gameover-best-time", "Mejor tiempo");
+    const records = stack(
+      "gameover-records",
+      el("span", "gameover-label", "Record"),
+      stack("gameover-records-row", bestWaveRow, bestTimeRow),
+    );
+
     const restart = withId("button", "restart", "nd-button nd-button--primary");
     restart.type = "button";
     restart.textContent = "R · Reiniciar";
@@ -91,6 +103,7 @@ export class GameOverOverlay {
       el("h2", "overlay-title", "Game Over"),
       stats,
       bank,
+      records,
       stack("gameover-actions", restart, shop, menu),
       el("p", "overlay-hint", "R reinicia · S abre la tienda · M vuelve al menu"),
     );
@@ -104,6 +117,8 @@ export class GameOverOverlay {
     this.kills = kills;
     this.coins = coins;
     this.total = total;
+    this.bestWave = bestWave;
+    this.bestTime = bestTime;
     document.addEventListener(META_CHANGED_EVENT, this.syncTotal);
   }
 
@@ -118,6 +133,7 @@ export class GameOverOverlay {
     setText(this.kills, String(summary.kills));
     setText(this.coins, "+" + summary.runCoins);
     setText(this.total, String(summary.totalCoins));
+    this.syncRecords();
     this.root.hidden = false;
     refreshScreen();
     this.release?.();
@@ -135,7 +151,14 @@ export class GameOverOverlay {
   /** La tienda cambia el total mientras la pantalla sigue abierta. */
   private readonly syncTotal = (): void => {
     setText(this.total, String(this.meta.coins));
+    this.syncRecords();
   };
+
+  /** Los records son de la cuenta: se leen, nunca se escriben desde aca. */
+  private syncRecords(): void {
+    setText(this.bestWave, String(this.meta.bestWave));
+    setText(this.bestTime, this.meta.bestTimeSec + " s");
+  }
 
   private handleKey(event: KeyboardEvent): boolean {
     switch (event.key.toLowerCase()) {

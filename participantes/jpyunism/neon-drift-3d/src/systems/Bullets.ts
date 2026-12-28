@@ -41,6 +41,10 @@ export interface BulletHit {
   handle: number;
   damage: number;
   position: THREE.Vector3;
+  /** Direccion de vuelo al golpear: el empuje va para alla, no hacia el Jugador. */
+  direction: THREE.Vector3;
+  /** Empuje del proyectil, si el Arma que lo disparo lo tiene. */
+  knockback?: number;
   blastRadius?: number;
   /** Estado que deja el proyectil. Sin elemento, el golpe es de un detonador. */
   element?: ElementKind;
@@ -73,6 +77,16 @@ export type ZoneSink = (
   center: THREE.Vector3,
 ) => void;
 
+/** Lo que el proyectil le avisa a Game para que suene: rebote e impacto en cobertura. */
+export type BulletEvent = "ricochet" | "obstacle";
+export type BulletEventSink = (event: BulletEvent) => void;
+
+/** A quien apuntar tras un rebote: Game elige el Hostil vivo con Linea de Vision. */
+export type SeekSink = (
+  from: { x: number; z: number },
+  ignore: ReadonlySet<number>,
+) => { x: number; z: number } | null;
+
 interface Projectile {
   mesh: THREE.Mesh;
   body: RAPIER.RigidBody;
@@ -86,6 +100,8 @@ interface Projectile {
   fuse: number;
   /** Rebotes que le quedan contra los bordes de la Arena. */
   bounceLeft: number;
+  /** Enemigos que todavia puede atravesar sin morir. */
+  pierceLeft: number;
   /** Enemigos ya golpeados: solo crece con perforacion. */
   hitHandles: Set<number>;
 }
@@ -104,6 +120,8 @@ export class Bullets {
   private sweep: SweepTest = () => null;
   private blocker: BlockerTest = () => null;
   private zoneSink: ZoneSink = () => {};
+  private eventSink: BulletEventSink = () => {};
+  private seek: SeekSink = () => null;
 
   constructor(
     private readonly scene: THREE.Scene,
@@ -122,6 +140,16 @@ export class Bullets {
   /** Avisa cuando un proyectil con zona de fuego agota su alcance. */
   setZoneSink(sink: ZoneSink): void {
     this.zoneSink = sink;
+  }
+
+  /** Avisa de los rebotes y de las muertes contra cobertura: son sonido, no gameplay. */
+  setEventSink(sink: BulletEventSink): void {
+    this.eventSink = sink;
+  }
+
+  /** Quien decide hacia donde rebota un Proyectil: la eleccion vive en Game. */
+  setSeekSink(sink: SeekSink): void {
+    this.seek = sink;
   }
 
   spawn(spec: ProjectileSpec): void {
@@ -151,7 +179,8 @@ export class Bullets {
       direction,
       travel: 0,
       fuse: spec.fuse ?? Number.POSITIVE_INFINITY,
-      bounceLeft: spec.bounce === true ? 1 : 0,
+      bounceLeft: spec.bounce ?? 0,
+      pierceLeft: spec.pierce ?? 0,
       hitHandles: new Set<number>(),
     });
   }
@@ -206,7 +235,9 @@ export class Bullets {
       }
       if (blocked !== null) {
         // Mato contra la cobertura: la granada estalla ahi y el lanzallamas deja su
-        // fuego del lado de aca. No hay rebote: el Rebote es una propiedad, no la base.
+        // fuego del lado de aca. Con rebotes en el presupuesto, antes busca a quien no ve.
+        this.eventSink("obstacle");
+        if (this.seekRicochet(projectile)) continue;
         this.settle(index);
         continue;
       }
@@ -254,11 +285,18 @@ export class Bullets {
       handle,
       damage: projectile.spec.damage,
       position: projectile.position.clone(),
+      direction: projectile.direction.clone(),
+      knockback: projectile.spec.knockback,
       blastRadius: projectile.spec.blastRadius,
       element: projectile.spec.element,
     });
     // La granada estalla con el primer contacto; sin perforacion el tiro muere.
-    return projectile.spec.blastRadius !== undefined || projectile.spec.pierce !== true;
+    if (projectile.spec.blastRadius !== undefined) return true;
+    if (projectile.pierceLeft <= 0) return true;
+    // Cada Enemigo extra gasta una perforacion: el presupuesto es lo que hace que el
+    // Nucleo Perforante signifique algo.
+    projectile.pierceLeft -= 1;
+    return false;
   }
 
   /** El proyectil agoto el alcance: deja su zona de fuego o estalla, y se retira. */
@@ -272,6 +310,8 @@ export class Bullets {
         handle: NO_COLLIDER_HANDLE,
         damage: projectile.spec.damage,
         position: projectile.position.clone(),
+        direction: projectile.direction.clone(),
+        knockback: projectile.spec.knockback,
         blastRadius: projectile.spec.blastRadius,
       });
     }
@@ -286,6 +326,8 @@ export class Bullets {
         handle: NO_COLLIDER_HANDLE,
         damage: projectile.spec.damage,
         position: projectile.position.clone(),
+        direction: projectile.direction.clone(),
+        knockback: projectile.spec.knockback,
         blastRadius: projectile.spec.blastRadius,
       });
     }
@@ -305,6 +347,10 @@ export class Bullets {
     if (!outsideX && !outsideZ) return false;
     if (projectile.bounceLeft <= 0) return true;
 
+    // El rebote dirigido vale mas que el espejo: primero se busca un Hostil.
+    if (this.seekRicochet(projectile)) return false;
+
+    this.eventSink("ricochet");
     if (outsideX) {
       position.x = THREE.MathUtils.clamp(position.x, -limitX, limitX);
       projectile.direction.x *= -1;
@@ -316,6 +362,28 @@ export class Bullets {
     projectile.bounceLeft -= 1;
     this.syncBody(projectile);
     return false;
+  }
+
+  /**
+   * Redirige el Proyectil hacia un Hostil vivo y con Linea de Vision dentro del radio de
+   * busqueda. Gasta un rebote y limpia los impactos: puede volver a herir a quien ya heria.
+   */
+  private seekRicochet(projectile: Projectile): boolean {
+    if (projectile.bounceLeft <= 0) return false;
+    const target = this.seek(
+      { x: projectile.position.x, z: projectile.position.z },
+      projectile.hitHandles,
+    );
+    if (target === null) return false;
+    const dx = target.x - projectile.position.x;
+    const dz = target.z - projectile.position.z;
+    const length = Math.hypot(dx, dz);
+    if (length < BULLET_TUNING.minSweepDistance) return false;
+    projectile.direction.set(dx / length, 0, dz / length);
+    projectile.bounceLeft -= 1;
+    projectile.hitHandles.clear();
+    this.syncBody(projectile);
+    return true;
   }
 
   private syncBody(projectile: Projectile): void {
