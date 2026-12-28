@@ -720,3 +720,41 @@ export const COLORS = {
   repair: 0x19f0c8,
   overdrive: 0xff3ec8,
 } as const;
+
+/**
+ * Captura del prop de un Arma a textura (ADR 0021). Son numeros de encuadre y de luz,
+ * no de gameplay: el HUD y el Level-up consumen un PNG por Arma y el Menu sigue dibujando
+ * el prop vivo, asi que la camara de la captura mira el mismo costado que los Pedestales.
+ */
+export const WEAPON_ART = {
+  /** Version del prop: subirla invalida las capturas cacheadas (ADR 0021). */
+  version: 1,
+  /** Lado del icono del HUD, en pixeles. Se pinta a 30 px: sobra para pantallas densas. */
+  size: 128,
+  /** Lado del icono de las cartas del Level-up: se ve mas grande y ahi si importa el detalle. */
+  cardSize: 192,
+  /** Techo de la captura: mas grande que esto no se gana nada en una pantalla movil. */
+  maxSize: 256,
+  /** Campo de vision y distancia de la camara: el prop de 1 m entra justo en el cuadrado. */
+  fov: 30,
+  cameraX: 0.55,
+  cameraY: 0.42,
+  cameraZ: 1.75,
+  /** Altura del punto que mira: el prop esta centrado en el origen. */
+  targetY: 0.02,
+  /** Luz clave frontal y relleno del color del Arma: sin el relleno el casco se lee negro. */
+  keyIntensity: 4.6,
+  keyX: -1.4,
+  keyY: 2.2,
+  keyZ: 2.4,
+  fillIntensity: 9,
+  fillX: -1.2,
+  fillY: -0.6,
+  fillZ: 1.4,
+  /** Halo del color del Arma bajo el prop: ata el icono al color del catalogo. */
+  glowAlpha: 0.16,
+  /** Radio del halo como fraccion del lado del icono. */
+  glowRadius: 0.62,
+  /** Exposicion del revelado: el render target no pasa por el tone mapping del composer. */
+  exposure: 1.4,
+} as const;

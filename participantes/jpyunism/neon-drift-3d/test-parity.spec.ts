@@ -1,6 +1,9 @@
 import { test, expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { readState, startRun } from "./test-helpers";
+import { bootGame, readState, startRun } from "./test-helpers";
+
+// El navegador del gate habla ingles; el Menu tiene que leerse igual en espanol neutro.
+test.use({ locale: "es-AR" });
 
 /**
  * Dispara hasta que el golpe entra. El reloj del juego avanza por frames y el delta se
@@ -382,7 +385,7 @@ test("el Menu muestra el DPS de cada Arma y los records", async ({ page }) => {
   await page.waitForFunction(() => window.__NEON_DRIFT_READY__ === true, null, { timeout: 30000 });
 
   await expect(page.locator(".weapon-stat--dps")).toHaveCount(5);
-  await expect(page.locator("#menu-records")).toContainText("PARTIDAS");
+  await expect(page.locator("#menu-records")).toContainText(/partidas/i);
 });
 
 test("el record de Oleada se persiste al morir", async ({ page }) => {
@@ -404,6 +407,20 @@ test("el record de Oleada se persiste al morir", async ({ page }) => {
   expect(record?.bestWave ?? 0).toBeGreaterThanOrEqual(9);
   expect(record?.runsPlayed ?? 0).toBeGreaterThanOrEqual(1);
 });
+test("el Electrico dibuja el cono y el rayo en la Arena", async ({ page }) => {
+  await bootGame(page);
+  await page.evaluate(() => window.__NEON_DRIFT_DEBUG__?.start(["electric", "pulse"]));
+  await page.waitForFunction(() => window.__NEON_DRIFT__?.alive === true, null, { timeout: 10000 });
+  await page.evaluate(() => window.__NEON_DRIFT_DEBUG__?.spawnEnemy("chaser", 4));
+  // Sin mover el mouse no hay apuntado y el Auto-fire no engancha: se dispara a mano.
+  await page.mouse.move(760, 300);
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect
+    .poll(() => page.evaluate(() => window.__NEON_DRIFT_DEBUG__?.cones() ?? 0), { timeout: 6000 })
+    .toBeGreaterThan(0);
+});
+
 test("el puntero del mouse se esconde en el Run y vuelve en el Menu", async ({ page }) => {
   await page.goto("/");
   await page.waitForFunction(() => window.__NEON_DRIFT_READY__ === true, null, { timeout: 30000 });

@@ -67,6 +67,8 @@ import { GameOverOverlay } from "../ui/GameOverOverlay";
 import type { RunSummary } from "../ui/GameOverOverlay";
 import { LevelUpOverlay } from "../ui/LevelUpOverlay";
 import { MenuOverlay } from "../ui/MenuOverlay";
+import { MenuScene } from "../ui/MenuScene";
+import { initWeaponArt } from "../world/WeaponArt";
 import { PauseOverlay } from "../ui/PauseOverlay";
 import { KeyHints } from "../ui/KeyHints";
 import { ThreatArrows } from "../ui/ThreatArrows";
@@ -119,6 +121,19 @@ const OVERDRIVE_LABELS: Record<OverdriveKind, string> = {
 /** Ganchos de verificacion: el gate de Playwright los usa, y solo existen en DEV. */
 export interface GameDebug {
   screen(): Screen;
+  /** Disparos de la Demo de Arma resueltos desde que arranco el Menu. */
+  menuShots(): number;
+  /** Cunas del rayo vivas en la Arena: prueba de que el Electrico dejo rastro. */
+  cones(): number;
+  /** Cunas y rayos vivos en el diorama del Menu. */
+  menuCones(): number;
+  /** Pistas de musica vivas: dos a la vez es el bug de la intro sonando debajo. */
+  musicTracks(): number;
+  musicTracksDetail(): string;
+  /** El navegador todavia no dejo sonar: coincide con el aviso del Menu. */
+  audioLocked(): boolean;
+  /** Fuerza el aviso de sonido bloqueado: solo existe en DEV. */
+  forceAudioLock(locked: boolean): void;
   state(): RunSnapshot;
   start(loadout?: [WeaponId, WeaponId]): void;
   spawnEnemy(kind: EnemyKind, distance?: number): void;
@@ -269,6 +284,7 @@ export class Game {
   private readonly hud: Hud;
   private readonly damageNumbers: DamageNumbers;
   private readonly enemyBars: EnemyBars;
+  private readonly menuScene = new MenuScene();
   private readonly menuOverlay: MenuOverlay;
   private readonly levelUpOverlay = new LevelUpOverlay();
   private readonly gameOverOverlay: GameOverOverlay;
@@ -342,6 +358,8 @@ export class Game {
     configureRenderer(this.renderer);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setClearColor(COLORS.background, 1);
+    // El arte de las Armas se captura desde el mismo renderer: una vez por Arma (ADR 0021).
+    initWeaponArt(this.renderer);
     container.appendChild(this.renderer.domElement);
 
     this.scene.background = new THREE.Color(COLORS.background);
@@ -392,7 +410,9 @@ export class Game {
     document.body.appendChild(hitLayer);
     this.damageNumbers = new DamageNumbers(hitLayer);
     this.enemyBars = new EnemyBars(hitLayer);
-    this.menuOverlay = new MenuOverlay(this.meta);
+    this.menuOverlay = new MenuOverlay(this.meta, this.menuScene);
+    // El Menú avisa mientras el navegador no deje sonar; se apaga solo al primer gesto.
+    this.audio.onLockChange = (locked: boolean) => this.menuOverlay.setAudioLocked(locked);
     this.gameOverOverlay = new GameOverOverlay(this.meta);
     this.shopOverlay = new ShopOverlay(this.meta);
     this.settingsOverlay = new SettingsOverlay(this.audio, this.controls);
@@ -412,6 +432,7 @@ export class Game {
     };
 
     this.input.onGesture = () => this.audio.unlock();
+    this.armAudioUnlock();
     // El cierre de los chips es una decision del jugador: se persiste desde aca.
     this.keyHints.onDismiss = () => this.controls.set("hintsDismissed", true);
     this.input.onDash = () => this.tryDash();
@@ -431,6 +452,8 @@ export class Game {
     const physics = await Physics.create();
     const game = new Game(container, physics);
     game.renderLayer = await createRenderLayer(game.renderer, game.scene);
+    // La Armeria comparte el IBL del Run: sin el, los props metalicos se leen negros.
+    game.menuScene.scene.environment = game.scene.environment;
     await game.loadArt();
     return game;
   }
@@ -438,6 +461,8 @@ export class Game {
   private async loadArt(): Promise<void> {
     this.models = await loadActorModels();
     this.player.attachModel(cloneActorModel(this.models.player));
+    // La nave de la Armeria es la misma del Run: el jugador se ve antes de jugar.
+    this.menuScene.setShipModel(cloneActorModel(this.models.player));
   }
 
   /** Capa tactil: sticks de marcha y apuntado, disparo, cambio de Arma y Pausa. */
@@ -453,14 +478,27 @@ export class Game {
 
   start(): void {
     this.showMenu();
+    // Primer intento sin gesto: si la politica del navegador lo permite, ya suena.
+    this.audio.unlock();
     this.renderer.setAnimationLoop(this.tick);
     if (import.meta.env.DEV) window.__NEON_DRIFT_DEBUG__ = this.debug();
+  }
+
+  /**
+   * Cualquier gesto sirve para desbloquear el audio: tecla, rueda, toque o clic. Se registran
+   * todos porque el navegador no dice cuando deja de bloquear, y unlock() reintenta barato.
+   */
+  private armAudioUnlock(): void {
+    for (const type of ["pointerdown", "keydown", "touchstart", "wheel"] as const) {
+      document.addEventListener(type, () => this.audio.unlock(), { passive: true });
+    }
   }
 
   private handleResize = (): void => {
     const { width, height } = viewportSize();
     this.renderer.setSize(width, height, false);
     this.cameraRig.resize(width, height);
+    this.menuScene.resize(width, height);
     this.renderLayer?.setSize(width, height);
   };
 
@@ -477,13 +515,22 @@ export class Game {
     // no una pausa.
     const stopped = this.time < this.hitStopUntil;
     if (this.screen === "run" && !this.frozen && !stopped) this.simulate(dt);
+    // La Armeria tiene su propio reloj: la escena del Menu vive aunque el Run no exista.
+    if (this.screen === "menu") {
+      this.menuScene.update(dt);
+      this.menuOverlay.syncAnchors();
+    }
     this.renderFrame();
   };
 
   /** Todo frame sale por la capa de render (composer con bloom); sin ella, directo. */
   private renderFrame(): void {
-    if (this.renderLayer) this.renderLayer.render(this.scene, this.cameraRig.camera);
-    else this.renderer.render(this.scene, this.cameraRig.camera);
+    // Dos escenas, un renderer: la del Menu dibuja la Armeria y la del Run la Arena.
+    const menu = this.screen === "menu";
+    const scene = menu ? this.menuScene.scene : this.scene;
+    const camera = menu ? this.menuScene.camera : this.cameraRig.camera;
+    if (this.renderLayer) this.renderLayer.render(scene, camera);
+    else this.renderer.render(scene, camera);
   }
 
   private simulate(dt: number): void {
@@ -829,6 +876,8 @@ export class Game {
     const cosLimit = Math.cos(halfAngle);
     const evolution = this.arsenal.active.evolution;
     const reach = range * (evolution?.rangeMul ?? 1);
+    // El rayo no deja proyectil: la cuña es lo unico que lo hace visible.
+    this.effects.spawnCone(origin, direction, reach, halfAngle);
     let hits = 0;
     for (const enemy of [...this.enemies]) {
       if (enemy.dead) continue;
@@ -846,6 +895,8 @@ export class Game {
         distance > 1e-4 ? dz / distance : 0,
         push,
       );
+      // El rayo se ve tocar: una descarga del origen al Hostil que alcanza.
+      this.effects.spawnArc(origin, enemy.position);
       // El estado se aplica despues: el golpe que electrifica no cobra su propia vulnerabilidad.
       if (element && !enemy.dead) applyElement(enemy.status, element, this.time);
       hits += 1;
@@ -1410,17 +1461,29 @@ export class Game {
     this.threats.hide();
     this.setHudVisible(false);
     this.menuOverlay.hide();
+    // El SFX de la demo sale de la escena al disparar: un solo camino, y solo cuando dispara.
+    this.menuScene.onFire = (id: WeaponId) => this.audio.weapon(id);
     this.menuOverlay.show(
       (loadout: [WeaponId, WeaponId]) => this.startRun(loadout),
-      () => this.openSettings(() => this.showMenu()),
+      () => {
+        // Ajustes tapa el Menu pero no lo mata: sin su captura de teclas, y con la capa
+        // todavia visible para que dataset.screen siga diciendo "menu".
+        this.menuOverlay.suspend();
+        this.openSettings(() => this.showMenu());
+      },
+      () => this.openShop(() => this.showMenu()),
     );
     this.audio.playMenu();
+    // El estado del audio se relee al entrar: el aviso no puede quedar mintiendo.
+    this.menuOverlay.setAudioLocked(this.audio.locked);
     document.body.dataset.screen = "menu";
   }
 
   startRun(loadout?: [WeaponId, WeaponId]): void {
     this.loadout = loadout ? [...loadout] : this.loadout;
     this.screen = "run";
+    // Ningun modal de fuera del Run sobrevive al arranque: dataset.screen no puede mentir.
+    this.settingsOverlay.hide();
     this.frozen = false;
     this.touchAiming = false;
     this.touch?.release();
@@ -1531,11 +1594,20 @@ export class Game {
     });
   }
 
-  private openShop(): void {
-    this.gameOverOverlay.hide();
+  /**
+   * La Tienda se abre desde el Game Over o desde el Menu. `returnTo` decide a donde
+   * vuelve al cerrarse; sin el, el camino es el de siempre: de vuelta al resumen.
+   */
+  private openShop(returnTo: (() => void) | null = null): void {
+    if (returnTo === null) this.gameOverOverlay.hide();
+    else this.menuOverlay.hide();
     document.body.dataset.screen = "shop";
     this.shopOverlay.show(() => {
       this.shopOverlay.hide();
+      if (returnTo !== null) {
+        returnTo();
+        return;
+      }
       this.showGameOver();
       document.body.dataset.screen = "gameover";
     });
@@ -1671,6 +1743,13 @@ export class Game {
   private debug(): GameDebug {
     return {
       screen: () => this.screen,
+      menuShots: () => this.menuScene.demoShots,
+      cones: () => this.effects.liveCones,
+      menuCones: () => this.menuScene.liveShapes,
+      musicTracks: () => this.audio.playingTracks,
+      musicTracksDetail: () => this.audio.playingUrls,
+      audioLocked: () => this.audio.locked,
+      forceAudioLock: (locked: boolean) => this.audio.markLocked(locked),
       state: () => this.state.snapshot(),
       start: (loadout) => this.startRun(loadout),
       spawnEnemy: (kind, distance) => this.spawnEnemy(kind, distance),

@@ -1,0 +1,273 @@
+/* ------------------------------------------------------------- Menu ---- */
+/* La capa del Menu no es un panel centrado: la escena 3D ocupa la pantalla y el DOM
+   se reparte en marca, panel de detalle y barra de acciones. */
+
+.overlay.overlay--menu {
+  display: block;
+  padding: 0;
+  background: none;
+  pointer-events: none;
+}
+
+.overlay.overlay--menu .menu-shell {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  grid-template-rows: auto 1fr auto;
+  grid-template-areas:
+    "brand panel"
+    "scene panel"
+    "actions actions";
+  gap: 12px 20px;
+  padding: 26px;
+}
+
+/* --- marca --- */
+.menu-brand { grid-area: brand; pointer-events: none; }
+.menu-title { margin: 0; font-size: clamp(30px, 4.6vw, 52px); }
+.menu-subtitle { margin: 8px 0 0; }
+
+.menu-hint {
+  margin: 12px 0 0;
+  font-size: 9px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: rgba(127, 168, 184, 0.85);
+}
+
+/* --- hotspots sobre los Pedestales --- */
+.menu-hotspots { position: fixed; inset: 0; z-index: 1; pointer-events: none; }
+
+.menu-hotspot {
+  position: absolute;
+  overflow: visible;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: end center;
+  padding: 0 0 10px;
+  font: inherit;
+  color: var(--nd-ink);
+  background: none;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: background 140ms ease;
+}
+
+.menu-hotspot:hover { background: radial-gradient(circle, rgba(57, 230, 255, 0.12), transparent 70%); }
+.menu-hotspot:focus-visible { outline: 2px solid var(--nd-magenta); outline-offset: 4px; }
+
+.menu-hotspot-label {
+  transform: translateY(38px);
+  white-space: nowrap;
+  font-size: 9px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--nd-dim);
+  text-shadow: 0 0 10px rgba(0, 0, 0, 0.9);
+}
+
+.menu-hotspot.is-focused .menu-hotspot-label {
+  color: var(--nd-cyan);
+  text-shadow: 0 0 12px rgba(57, 230, 255, 0.7);
+}
+
+/* La ficha del hotspot no se ve: existe para lectores de pantalla y para el gate. */
+.menu-hotspot-meta {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* --- panel de detalle --- */
+.menu-panel {
+  grid-area: panel;
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px;
+  overflow: auto;
+  pointer-events: auto;
+  background: linear-gradient(180deg, rgba(9, 11, 18, 0.96), rgba(9, 11, 18, 0.9));
+  border: 1px solid rgba(57, 230, 255, 0.22);
+  border-radius: 6px;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.7), inset 0 0 50px rgba(57, 230, 255, 0.05);
+}
+
+.menu-eyebrow { margin: 0; font-size: 9px; letter-spacing: 0.28em; text-transform: uppercase; color: var(--nd-magenta); }
+.menu-weapon { margin: 0; font-size: 27px; letter-spacing: 0.13em; text-transform: uppercase; color: #ffffff; text-shadow: 0 0 16px rgba(57, 230, 255, 0.55); }
+.menu-role { margin: 0; font-size: 10px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--nd-accent); }
+.menu-blurb { margin: 0 0 4px; font-size: 11px; line-height: 1.5; color: var(--nd-dim); }
+
+.menu-stats { display: flex; flex-direction: column; gap: 8px; }
+.menu-stat { display: flex; flex-direction: column; gap: 5px; }
+.menu-stat-top { display: flex; justify-content: space-between; font-size: 9px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--nd-dim); }
+.menu-meter { height: 4px; background: rgba(255, 255, 255, 0.08); border-radius: 2px; overflow: hidden; }
+.menu-meter i { display: block; height: 100%; background: linear-gradient(90deg, var(--nd-cyan), var(--nd-accent)); box-shadow: 0 0 12px rgba(57, 230, 255, 0.7); }
+
+.menu-demo {
+  margin-top: auto;
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+  padding: 9px 10px;
+  border: 1px solid rgba(57, 230, 255, 0.2);
+  border-radius: 4px;
+  background: rgba(57, 230, 255, 0.05);
+}
+.menu-demo-key { color: var(--nd-cyan); font-size: 13px; line-height: 1; }
+.menu-demo strong { display: block; font-size: 9px; letter-spacing: 0.2em; text-transform: uppercase; }
+.menu-demo span { font-size: 10px; line-height: 1.45; color: var(--nd-dim); }
+
+.menu-lock {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  font-size: 9px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(255, 62, 200, 0.8);
+  border: 1px dashed rgba(255, 62, 200, 0.4);
+  border-radius: 4px;
+}
+
+.menu-slots { display: flex; gap: 8px; }
+
+.menu-slot {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  font: inherit;
+  text-align: left;
+  color: var(--nd-ink);
+  background: rgba(20, 52, 62, 0.42);
+  border: 1px solid rgba(57, 230, 255, 0.32);
+  border-radius: 4px;
+  cursor: pointer;
+}
+.menu-slot.is-active { border-color: var(--nd-cyan); box-shadow: 0 0 20px rgba(57, 230, 255, 0.3), inset 0 0 24px rgba(57, 230, 255, 0.08); }
+.menu-slot:focus-visible { outline: 2px solid var(--nd-magenta); outline-offset: 2px; }
+.menu-slot-key { font-size: 8px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--nd-dim); }
+.menu-slot-name { font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; }
+
+.menu-equip {
+  padding: 9px 12px;
+  font: inherit;
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--nd-accent);
+  background: transparent;
+  border: 1px solid rgba(25, 240, 200, 0.5);
+  border-radius: 4px;
+  cursor: pointer;
+}
+.menu-equip:focus-visible { outline: 2px solid var(--nd-magenta); outline-offset: 2px; }
+
+/* --- barra de acciones --- */
+.menu-actionbar {
+  grid-area: actions;
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+  min-height: 62px;
+  padding: 10px 16px;
+  pointer-events: auto;
+  background: rgba(9, 11, 18, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 6px;
+}
+
+.menu-coins { display: flex; align-items: baseline; gap: 8px; }
+.menu-coins-label { font-size: 9px; letter-spacing: 0.24em; text-transform: uppercase; color: var(--nd-dim); }
+.menu-coins-value { font-size: 20px; color: var(--nd-gold); font-variant-numeric: tabular-nums; text-shadow: 0 0 14px rgba(255, 215, 0, 0.55); }
+.menu-records { margin: 0; font-size: 9px; letter-spacing: 0.14em; line-height: 1.7; text-transform: uppercase; color: rgba(127, 168, 184, 0.85); }
+.menu-spacer { flex: 1; }
+
+/* Aviso de sonido bloqueado por el navegador: se apaga al primer gesto. */
+.menu-audio-hint {
+  margin: 0;
+  padding: 7px 10px;
+  font-size: 9px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--nd-gold);
+  border: 1px solid rgba(255, 215, 0, 0.45);
+  border-radius: 4px;
+  animation: menu-audio-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes menu-audio-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu-audio-hint { animation: none; }
+}
+.menu-actions { display: flex; align-items: center; gap: 8px; }
+.menu-lang { display: flex; gap: 4px; }
+.menu-lang-button {
+  padding: 9px 10px;
+  font: inherit;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--nd-dim);
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 4px;
+  cursor: pointer;
+}
+.menu-lang-button.is-active { color: var(--nd-accent); border-color: rgba(25, 240, 200, 0.6); }
+.menu-lang-button:focus-visible { outline: 2px solid var(--nd-magenta); outline-offset: 2px; }
+
+/* --- pantalla angosta: la escena arriba y el panel como hoja --- */
+@media (max-width: 900px) {
+  .overlay.overlay--menu .menu-shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr auto auto;
+    grid-template-areas:
+      "brand"
+      "scene"
+      "panel"
+      "actions";
+    gap: 8px;
+    padding: 14px;
+  }
+  .menu-panel {
+    max-height: 34vh;
+    padding: 12px 14px;
+    gap: 7px;
+    /* Hoja opaca: el diorama no se transparenta por detras de las cifras. */
+    background: linear-gradient(180deg, rgba(9, 11, 18, 0.99), rgba(6, 8, 14, 0.99));
+  }
+  .menu-title { font-size: clamp(20px, 5vw, 28px); }
+  /* La marca se va a la izquierda: la nave del centro y el titulo no se pisan. */
+  .menu-brand { text-align: left; }
+  /* En angosto la ficha muestra lo que decide; el DPS se compara en escritorio. */
+  .menu-panel .menu-stat:nth-child(4) { display: none; }
+  .menu-hint, .menu-demo, .menu-blurb, .menu-records { display: none; }
+  .menu-actionbar { gap: 10px; min-height: 0; padding: 8px 10px; }
+}
+
+@media (max-height: 520px) {
+  .menu-demo, .menu-blurb { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu-hotspot, .menu-slot { transition: none; }
+}

@@ -1,0 +1,75 @@
+/*
+ * Fila de idioma de Ajustes. Vive en su propia hoja a proposito: el sistema de idiomas
+ * (Fase 3) no reformatea ui.css, que es la hoja de las Pantallas y la esta tocando otro
+ * frente. La paleta sale de las variables de ui.css.
+ */
+
+/* El bloque de idioma: la fila con el switch y su pista debajo, pegados. */
+.settings-lang-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Dos columnas: el label a la izquierda, el switch a la derecha del label. */
+.settings-row--lang {
+  grid-template-columns: 92px 1fr;
+  align-items: center;
+}
+
+/* Un solo control con dos estados: se lee como un interruptor, no como dos botones. */
+.lang-switch {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  justify-self: start;
+  border: 1px solid rgba(57, 230, 255, 0.18);
+  border-radius: 999px;
+  background: rgba(57, 230, 255, 0.05);
+}
+
+.lang-button {
+  font: inherit;
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  min-width: 52px;
+  padding: 7px 12px;
+  color: var(--nd-dim);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: color var(--nd-fast) ease, background var(--nd-fast) ease, box-shadow var(--nd-fast) ease;
+}
+
+.lang-button:hover:not(.is-active) {
+  color: var(--nd-ink);
+  background: rgba(57, 230, 255, 0.12);
+}
+
+.lang-button:focus-visible {
+  outline: 2px solid var(--nd-magenta);
+  outline-offset: 2px;
+}
+
+/* El idioma activo se ve como el boton primario: es el estado, no una accion pendiente. */
+.lang-button.is-active,
+.lang-button.is-active:hover {
+  color: #04141a;
+  font-weight: 700;
+  background: linear-gradient(180deg, rgba(57, 230, 255, 0.92), rgba(25, 240, 200, 0.86));
+  box-shadow: 0 0 14px rgba(57, 230, 255, 0.32);
+}
+
+/* La pista hereda el tono de las demas y se pega a la fila. */
+.settings-lang-block .overlay-hint { margin: 0; }
+
+@media (max-width: 720px) {
+  .settings-row--lang { grid-template-columns: 74px 1fr; }
+  .lang-button { min-width: 46px; padding: 7px 10px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lang-button { transition: none; }
+}

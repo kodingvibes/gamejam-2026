@@ -1,0 +1,51 @@
+/*
+ * Arte de las Armas capturado (ADR 0021).
+ *
+ * El prop que dibuja el Menu es el mismo que se captura a PNG para el HUD y para las
+ * cartas del Level-up: el icono no es un dibujo aparte, asi que no puede divergir de la
+ * silueta de los Pedestales. Los tamanos de aca son de presentacion (pixeles CSS), no de
+ * mundo, y viven junto a su regla en vez de en Constants.
+ */
+
+/*
+ * Ranura de Arma con icono: el prop entra entre la tecla y el nombre. La captura es
+ * cuadrada y el Arma es horizontal, asi que la caja es ancha y `cover` recorta el aire
+ * de arriba y abajo: el canon se lee a 44 px sin desperdiciar alto.
+ */
+.hud-slot.has-art {
+  grid-template-columns: auto auto 1fr;
+  gap: 3px 6px;
+}
+
+.hud-slot-art {
+  width: 44px;
+  height: 22px;
+  object-fit: cover;
+  /* El PNG trae el halo del color del Arma: aca solo se suaviza contra el borde. */
+  opacity: 0.95;
+  filter: drop-shadow(0 0 6px rgba(57, 230, 255, 0.22));
+}
+
+.hud-slot.active .hud-slot-art { opacity: 1; }
+
+/* Sin captura el icono no reserva lugar: el slot vuelve a ser el texto de siempre. */
+.hud-slot-art[hidden] { display: none; }
+
+/* Evolucion de Arma en el Level-up. La Mejora Permanente no lleva icono. */
+.levelup-card.has-art { grid-template-columns: 30px auto 1fr; }
+
+.levelup-art {
+  width: 76px;
+  height: 44px;
+  object-fit: cover;
+  filter: drop-shadow(0 0 8px rgba(255, 62, 200, 0.22));
+}
+
+.levelup-art[hidden] { display: none; }
+
+/* Movil: el mismo recorte, mas chico, para que la ranura no crezca de mas. */
+@media (max-width: 720px) {
+  .hud-slot-art { width: 34px; height: 17px; }
+  .levelup-card.has-art { grid-template-columns: 26px auto 1fr; }
+  .levelup-art { width: 58px; height: 34px; }
+}

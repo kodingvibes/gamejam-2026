@@ -135,7 +135,7 @@ _Avoid_: sonido, sfx, soundtrack
 ## Alrededor de la partida
 
 **Menú**:
-La pantalla de entrada donde se elige el **Loadout** y se arranca un **Run**.
+La pantalla de entrada donde se elige el **Loadout** en la **Armería** y se arranca un **Run**.
 _Avoid_: pantalla de inicio, lobby, title screen
 
 **Pausa**:
@@ -303,3 +303,25 @@ _Avoid_: power-up de nivel, buff permanente
 
 Transformación permanente y exclusiva de un **Arma** del **Loadout**, ofrecida en la **Subida de Nivel** desde el nivel 3 en lugar de una carta. Hay dos por Arma y no se repiten.
 _Avoid_: mejora suprema, despertar, tier 2
+
+## La Armería del Menú
+
+**Armería:**
+
+La escena del **Menú** donde las cinco **Armas** esperan sobre **Pedestales** y el **Jugador** ve su nave armada antes de arrancar un **Run**. Se recorre, se prueba y se equipa ahí; no es una **Pantalla** aparte del **Menú**.
+_Avoid_: armory, vitrina, escaparate, galería
+
+**Pedestal:**
+
+El soporte sobre el que flota un **Arma** en la **Armería**. Se enciende cuando el **Arma** está enfocada y es lo que se señala para equiparla, tanto con el puntero como con las flechas.
+_Avoid_: plataforma, podio, base, stand
+
+**Demo de Arma:**
+
+La ráfaga corta que dispara un **Arma** de la **Armería** contra drones holográficos cuando se la enfoca o se la equipa. Muestra la forma real del ataque, no una versión de fantasía.
+_Avoid_: preview, tráiler, prueba, test
+
+**Slot de Loadout:**
+
+Cada una de las dos posiciones del **Loadout**. Una está activa, y equipar una tercera **Arma** reemplaza el contenido de la activa.
+_Avoid_: ranura, hueco, puesto

@@ -69,7 +69,13 @@ declare global {
       phaseNodes(): number;
       lastShot(): { pierce: number; bounce: number; knockback: number } | null;
       spawnLoot(kind: string, x: number, z: number, variant?: string): void;
-      screen(): "menu" | "run" | "gameover";
+      menuShots(): number;
+      cones(): number;
+      menuCones(): number;
+      musicTracks(): number;
+      musicTracksDetail(): string;
+      audioLocked(): boolean;
+      forceAudioLock(locked: boolean): void;
     };
   }
 }

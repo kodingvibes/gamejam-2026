@@ -1,126 +1,283 @@
+/**
+ * Menu principal: la capa DOM de la Armeria orbital (ADR 0020).
+ *
+ * La escena 3D dibuja los Pedestales y la nave; esta capa pone encima los hotspots
+ * que se clickean, la ficha del Arma enfocada, los dos slots del Loadout y la barra
+ * de acciones. La seleccion tiene una sola fuente de verdad —los dos slots— asi que
+ * el click en 3D, el numero del teclado y el boton de equipar escriben lo mismo.
+ */
 import "./ui.css";
-import { DEFAULT_LOADOUT, WEAPONS, WEAPON_ORDER } from "../core/Constants";
+import "./menu.css";
+import { DEFAULT_LOADOUT, WEAPON_ORDER, WEAPONS } from "../core/Constants";
 import type { WeaponId } from "../core/Constants";
+import { viewportSize } from "../core/viewport";
+import { weaponDps, weaponDpsLabel } from "../weapons/dps";
+import { getLang, LANGS, onLangChange, setLang, t } from "./i18n";
+import type { Lang } from "./i18n";
 import { META_CHANGED_EVENT } from "./dom";
 import type { MetaProgress } from "../store/MetaProgress";
 import { el, mount, ownKeys, refreshScreen, registerScreenLayer, setText, stack, withId } from "./dom";
-import { weaponDpsLabel } from "../weapons/dps";
+import type { MenuScene } from "./MenuScene";
 
 /** Prioridad de la capa: el menu queda debajo de cualquier otra pantalla. */
 const LAYER_PRIORITY = 10;
 
-/** Armas que lleva un Run. */
-const LOADOUT_SIZE = 2;
+/** Rol de cada Arma: como se juega, no cuanto pega. */
+const ROLE: Record<WeaponId, string> = {
+  plasma: "menu.role.equilibrio",
+  pulse: "menu.role.precision",
+  grenade: "menu.role.area",
+  electric: "menu.role.control",
+  flame: "menu.role.rafaga",
+};
 
-/**
- * Menu principal: titulo, las cinco armas y el contador de monedas persistidas.
- * Arranca con las manos vacias y obliga a elegir exactamente dos, como el
- * original; la eleccion se mantiene entre visitas para no perderla al volver
- * desde el game over (el original reiniciaba con el loadout por defecto).
- */
+/** Denominadores de las barras, derivados del catalogo: si se retunea, se mueven solos. */
+const MAX_DAMAGE = Math.max(...WEAPON_ORDER.map((id) => WEAPONS[id].damage));
+const MAX_COOLDOWN = Math.max(...WEAPON_ORDER.map((id) => WEAPONS[id].cooldown));
+const MAX_RANGE = Math.max(...WEAPON_ORDER.map((id) => WEAPONS[id].range));
+const MAX_DPS = Math.max(...WEAPON_ORDER.map((id) => weaponDps(id)));
+
+interface StatRow {
+  key: string;
+  label: HTMLElement;
+  value: HTMLElement;
+  fill: HTMLElement;
+}
+
 export class MenuOverlay {
   private readonly root: HTMLElement;
   private readonly meta: MetaProgress;
-  private readonly cards = new Map<WeaponId, HTMLButtonElement>();
-  private readonly states = new Map<WeaponId, HTMLElement>();
+  private readonly scene: MenuScene;
+  private readonly hotspots = new Map<WeaponId, HTMLButtonElement>();
+  private readonly labels = new Map<WeaponId, HTMLElement>();
+  private readonly rows: StatRow[] = [];
+  private readonly slots: [WeaponId, WeaponId] = [DEFAULT_LOADOUT[0], DEFAULT_LOADOUT[1]];
+  private readonly slotButtons: [HTMLButtonElement, HTMLButtonElement];
+  private readonly slotNames: [HTMLElement, HTMLElement];
   private readonly coins: HTMLElement;
-  private readonly hint: HTMLElement;
   private readonly records: HTMLElement;
-  private readonly start: HTMLButtonElement;
-  /** Arranca con el loadout por defecto ya elegido: dos armas y Arrancar activo. */
-  private selected: WeaponId[] = [DEFAULT_LOADOUT[0], DEFAULT_LOADOUT[1]];
+  private readonly subtitle: HTMLElement;
+  private readonly hint: HTMLElement;
+  private readonly eyebrow: HTMLElement;
+  private readonly weaponName: HTMLElement;
+  private readonly weaponRole: HTMLElement;
+  private readonly weaponBlurb: HTMLElement;
+  private readonly demoTitle: HTMLElement;
+  private readonly demoBody: HTMLElement;
+  private readonly lock: HTMLElement;
+  private readonly equipButton: HTMLButtonElement;
+  private readonly langButtons = new Map<Lang, HTMLButtonElement>();
+  private readonly audioHint: HTMLElement;
+  private readonly coinsLabel: HTMLElement;
+  private readonly settingsText: HTMLElement;
+  private readonly shopText: HTMLElement;
+  private readonly startText: HTMLElement;
+  private active: 0 | 1 = 0;
+  private focused: WeaponId = WEAPON_ORDER[0];
   private onStart: ((loadout: [WeaponId, WeaponId]) => void) | null = null;
   private onSettings: (() => void) | null = null;
+  private onShop: (() => void) | null = null;
   private release: (() => void) | null = null;
+  private releaseLang: (() => void) | null = null;
 
-  constructor(meta: MetaProgress) {
+  constructor(meta: MetaProgress, scene: MenuScene) {
     this.meta = meta;
+    this.scene = scene;
     const root = withId("div", "menu", "overlay overlay--menu");
     root.hidden = true;
 
-    const brand = stack(
-      "menu-brand",
-      el("h1", "menu-title", "Neon Drift"),
-      el("p", "menu-subtitle", "Select 2 weapons"),
+    const subtitle = el("p", "menu-subtitle");
+    const hint = el("p", "menu-hint");
+    const brand = stack("menu-brand", el("h1", "menu-title", "Neon Drift"), subtitle, hint);
+
+    // --- hotspots sobre los Pedestales ---
+    const hotspots = el("div", "menu-hotspots");
+    for (const id of WEAPON_ORDER) {
+      const label = el("span", "menu-hotspot-label");
+      const meta2 = el("span", "menu-hotspot-meta");
+      // El nombre accesible ya lo pone el label visible; aca solo va el DPS, una vez.
+      const dps = el("span", "weapon-stat--dps", weaponDpsLabel(id));
+      meta2.append(dps);
+      const button = withId("button", "menu-weapon-" + id, "menu-hotspot");
+      button.type = "button";
+      button.dataset["weapon"] = id;
+      button.append(label, meta2);
+      button.addEventListener("click", () => {
+        this.focus(id);
+        this.equip(id);
+      });
+      button.addEventListener("mouseenter", () => {
+        this.focus(id);
+        this.preview(id);
+      });
+      button.addEventListener("focus", () => this.focus(id));
+      this.hotspots.set(id, button);
+      this.labels.set(id, label);
+      hotspots.append(button);
+    }
+
+    // --- panel de detalle ---
+    const eyebrow = el("p", "menu-eyebrow");
+    const weaponName = el("h2", "menu-weapon");
+    const weaponRole = el("p", "menu-role");
+    const weaponBlurb = el("p", "menu-blurb");
+    const stats = el("div", "menu-stats");
+    for (const key of ["damage", "cadence", "range", "dps"]) {
+      const value = el("span", "menu-stat-value");
+      const fill = el("i");
+      const meter = el("div", "menu-meter");
+      meter.append(fill);
+      const label = el("span", "menu-stat-label");
+      const row = stack("menu-stat", stack("menu-stat-top", label, value), meter);
+      this.rows.push({ key, label, value, fill });
+      stats.append(row);
+    }
+    const demoTitle = el("strong");
+    const demoBody = el("span");
+    const demo = stack("menu-demo", el("span", "menu-demo-key", "▷"), stack("menu-demo-copy", demoTitle, demoBody));
+    const lock = el("div", "menu-lock");
+    const slotNames: HTMLElement[] = [];
+    const slotButtons: HTMLButtonElement[] = [];
+    const slotsRow = el("div", "menu-slots");
+    for (let index = 0; index < 2; index++) {
+      const key = el("span", "menu-slot-key");
+      const name = el("span", "menu-slot-name");
+      const button = withId("button", "menu-slot-" + (index === 0 ? "a" : "b"), "menu-slot");
+      button.type = "button";
+      button.append(key, name);
+      button.addEventListener("click", () => this.setActive(index === 0 ? 0 : 1));
+      slotNames.push(name);
+      slotButtons.push(button);
+      slotsRow.append(button);
+    }
+    const equip = withId("button", "menu-equip", "menu-equip");
+    equip.type = "button";
+    equip.addEventListener("click", () => this.equip(this.focused));
+    const panel = stack(
+      "menu-panel",
+      eyebrow,
+      weaponName,
+      weaponRole,
+      weaponBlurb,
+      stats,
+      demo,
+      lock,
+      slotsRow,
+      equip,
     );
 
-    const grid = el("div", "menu-weapons");
-    WEAPON_ORDER.forEach((id, index) => {
-      const weapon = WEAPONS[id];
-      const state = el("span", "weapon-state", "Elegir");
-      const card = el("button", "weapon-card");
-      card.type = "button";
-      card.dataset["weapon"] = id;
-      card.append(
-        stack(
-          "weapon-head",
-          el("span", "weapon-key", String(index + 1)),
-          el("span", "weapon-tag", id),
-        ),
-        el("span", "weapon-name", weapon.name),
-        stack(
-          "weapon-stats",
-          el("span", "weapon-stat", "DMG " + weapon.damage),
-          el("span", "weapon-stat", "CD " + weapon.cooldown.toFixed(2) + "s"),
-          el("span", "weapon-stat weapon-stat--dps", weaponDpsLabel(id)),
-        ),
-        el("span", "weapon-blurb", weapon.blurb),
-        state,
-      );
-      card.addEventListener("click", () => this.toggle(id));
-      this.cards.set(id, card);
-      this.states.set(id, state);
-      grid.append(card);
-    });
-
-    const coins = withId("strong", "menu-coins", "menu-coins-value");
-    const hint = withId("p", "menu-hint", "menu-hint");
+    // --- barra de acciones ---
+    const coins = withId("strong", "menu-coins-value", "menu-coins-value");
+    const coinsLabel = el("span", "menu-coins-label");
+    const records = withId("p", "menu-records", "menu-records");
+    const lang = el("div", "menu-lang");
+    for (const code of LANGS) {
+      const button = withId("button", "menu-lang-" + code, "menu-lang-button");
+      button.type = "button";
+      button.textContent = code.toUpperCase();
+      button.addEventListener("click", () => setLang(code));
+      this.langButtons.set(code, button);
+      lang.append(button);
+    }
+    const settingsText = el("span", "menu-button-label");
     const settings = withId("button", "menu-settings", "nd-button nd-button--ghost");
     settings.type = "button";
-    settings.textContent = "Ajustes";
+    settings.append(settingsText);
     settings.addEventListener("click", () => this.onSettings?.());
+    const shopText = el("span", "menu-button-label");
+    const shop = withId("button", "menu-shop", "nd-button nd-button--ghost");
+    shop.type = "button";
+    shop.append(shopText);
+    shop.addEventListener("click", () => this.onShop?.());
+    const startText = el("span", "menu-button-label");
     const start = withId("button", "menu-start", "nd-button nd-button--primary");
     start.type = "button";
-    start.textContent = "Arrancar";
-    start.disabled = true;
+    start.append(startText);
     start.addEventListener("click", () => this.startRun());
-
-    const footer = stack(
-      "menu-footer",
-      stack("menu-coins", el("span", "menu-coins-label", "Monedas"), coins),
-      hint,
-      stack("menu-actions", settings, start),
+    const audioHint = withId("p", "menu-audio-hint", "menu-audio-hint");
+    audioHint.hidden = true;
+    const actions = stack("menu-actions", audioHint, lang, settings, shop, start);
+    const actionbar = stack(
+      "menu-actionbar",
+      stack("menu-coins", coinsLabel, coins),
+      records,
+      el("div", "menu-spacer"),
+      actions,
     );
-    const controls = el(
-      "p",
-      "menu-controls",
-      "WASD mover · mouse apuntar · click disparar · Q cambia de arma · ESC pausa",
-    );
-    const records = withId("p", "menu-records", "menu-records");
 
-    const panel = stack("overlay-panel menu-panel", brand, grid, footer, controls, records);
-    root.append(panel);
+    root.append(stack("menu-shell", brand, hotspots, panel, actionbar));
     mount(root);
     registerScreenLayer("menu", "menu", LAYER_PRIORITY);
 
     this.root = root;
-    this.coins = coins;
+    this.audioHint = audioHint;
+    this.subtitle = subtitle;
     this.hint = hint;
+    this.eyebrow = eyebrow;
+    this.weaponName = weaponName;
+    this.weaponRole = weaponRole;
+    this.weaponBlurb = weaponBlurb;
+    this.demoTitle = demoTitle;
+    this.demoBody = demoBody;
+    this.lock = lock;
+    this.equipButton = equip;
+    this.coins = coins;
+    this.coinsLabel = coinsLabel;
     this.records = records;
-    this.start = start;
+    this.startText = startText;
+    this.settingsText = settingsText;
+    this.shopText = shopText;
+    this.slotButtons = [slotButtons[0], slotButtons[1]];
+    this.slotNames = [slotNames[0], slotNames[1]];
+
     document.addEventListener(META_CHANGED_EVENT, this.syncMeta);
+    this.scene.setLoadout(this.slots);
+    this.releaseLang = onLangChange(() => this.applyLang());
+    this.applyLang();
   }
 
   get visible(): boolean {
     return !this.root.hidden;
   }
 
-  show(onStart: (loadout: [WeaponId, WeaponId]) => void, onSettings: () => void): void {
+  /** El navegador todavia no dejo sonar: el Menu lo dice en vez de quedarse mudo sin avisar. */
+  setAudioLocked(locked: boolean): void {
+    this.audioHint.hidden = !locked;
+    setText(this.audioHint, t("menu.audio.locked"));
+  }
+
+  /** Suelta las teclas sin ocultarse: lo usa un modal que se abre encima (Ajustes). */
+  suspend(): void {
+    this.release?.();
+    this.release = null;
+  }
+
+  /** Suelta lo que quedo escuchando fuera del DOM: el Menu vive lo que vive Game. */
+  dispose(): void {
+    this.releaseLang?.();
+    this.releaseLang = null;
+    document.removeEventListener(META_CHANGED_EVENT, this.syncMeta);
+  }
+
+  /** El Loadout elegido, para Game. */
+  get loadout(): [WeaponId, WeaponId] {
+    return [this.slots[0], this.slots[1]];
+  }
+
+  show(
+    onStart: (loadout: [WeaponId, WeaponId]) => void,
+    onSettings: () => void,
+    onShop: () => void,
+  ): void {
     this.onStart = onStart;
     this.onSettings = onSettings;
+    this.onShop = onShop;
+    this.scene.setDrift(!prefersReducedMotion());
+    this.scene.setLoadout(this.slots);
     this.refresh();
     this.root.hidden = false;
     refreshScreen();
+    this.syncAnchors();
     this.release?.();
     this.release = ownKeys((event) => this.handleKey(event));
   }
@@ -131,81 +288,202 @@ export class MenuOverlay {
     this.release = null;
     this.onStart = null;
     this.onSettings = null;
+    this.onShop = null;
     refreshScreen();
   }
 
-  /** Monedas y records cambian fuera del Menu (tienda, Game Over): se releen juntos. */
+  /** Cada frame del Menu: los hotspots siguen al Pedestal proyectado. */
+  syncAnchors(): void {
+    if (this.root.hidden) return;
+    const { width, height } = viewportSize();
+    for (const anchor of this.scene.anchors(width, height)) {
+      const button = this.hotspots.get(anchor.id);
+      if (button === undefined) continue;
+      const size = Math.round(anchor.radius * 2);
+      button.style.left = Math.round(anchor.x) + "px";
+      button.style.top = Math.round(anchor.y) + "px";
+      button.style.width = size + "px";
+      button.style.height = size + "px";
+    }
+  }
+
+  /** Enfoca un Arma: cambia la ficha y enciende su Pedestal. */
+  focus(id: WeaponId): void {
+    this.focused = id;
+    this.scene.focus(id);
+    this.refresh();
+  }
+
+  /** Dispara la Demo de Arma sin equipar: lo usa el hover y el gate. */
+  preview(id: WeaponId): void {
+    this.scene.preview(id);
+  }
+
+  private setActive(slot: 0 | 1): void {
+    this.active = slot;
+    this.refresh();
+  }
+
+  /**
+   * Equipa un Arma en el slot activo. Si ya vive en el otro slot, se intercambian:
+   * el Loadout nunca lleva dos veces la misma Arma y nunca queda incompleto.
+   */
+  private equip(id: WeaponId): void {
+    const other: 0 | 1 = this.active === 0 ? 1 : 0;
+    if (this.slots[this.active] !== id) {
+      if (this.slots[other] === id) {
+        const previous = this.slots[this.active];
+        this.slots[this.active] = id;
+        this.slots[other] = previous;
+      } else {
+        this.slots[this.active] = id;
+      }
+      this.scene.setLoadout(this.slots);
+    }
+    this.preview(id);
+    this.refresh();
+  }
+
+  private startRun(): void {
+    const onStart = this.onStart;
+    const loadout: [WeaponId, WeaponId] = [this.slots[0], this.slots[1]];
+    this.hide();
+    onStart?.(loadout);
+  }
+
+  private refresh(): void {
+    const weapon = WEAPONS[this.focused];
+    setText(
+      this.eyebrow,
+      t("menu.focused", {
+        index: WEAPON_ORDER.indexOf(this.focused) + 1,
+        total: WEAPON_ORDER.length,
+      }),
+    );
+    setText(this.weaponName, weapon.name);
+    setText(this.weaponRole, t(ROLE[this.focused]));
+    setText(this.weaponBlurb, t("menu.weapon." + this.focused + ".blurb"));
+    setText(this.demoTitle, t("menu.demo.title"));
+    setText(this.demoBody, t("menu.demo.body"));
+    setText(this.lock, "◆ " + t("menu.evolution.locked"));
+
+    const values: Record<string, { value: string; percent: number }> = {
+      damage: { value: String(weapon.damage), percent: (weapon.damage / MAX_DAMAGE) * 100 },
+      cadence: { value: weapon.cooldown.toFixed(2) + " s", percent: (1 - weapon.cooldown / MAX_COOLDOWN) * 100 },
+      range: { value: weapon.range.toFixed(1) + " m", percent: (weapon.range / MAX_RANGE) * 100 },
+      dps: { value: String(Math.round(weaponDps(this.focused))), percent: (weaponDps(this.focused) / MAX_DPS) * 100 },
+    };
+    for (const row of this.rows) {
+      setText(row.label, t("menu.stat." + row.key));
+      const entry = values[row.key];
+      if (entry === undefined) continue;
+      setText(row.value, entry.value);
+      row.fill.style.width = Math.max(4, Math.min(100, entry.percent)).toFixed(1) + "%";
+    }
+
+    for (const id of WEAPON_ORDER) {
+      const hotspot = this.hotspots.get(id);
+      const label = this.labels.get(id);
+      if (hotspot === undefined || label === undefined) continue;
+      const inSlot = this.slots.indexOf(id);
+      const suffix = inSlot >= 0 ? " · " + (inSlot === 0 ? t("menu.slot.a") : t("menu.slot.b")) : "";
+      setText(label, WEAPONS[id].name + " · " + (WEAPON_ORDER.indexOf(id) + 1) + suffix);
+      hotspot.classList.toggle("is-focused", id === this.focused);
+      hotspot.setAttribute("aria-pressed", inSlot >= 0 ? "true" : "false");
+    }
+
+    for (const index of [0, 1] as const) {
+      const button = this.slotButtons[index];
+      const name = this.slotNames[index];
+      const key = button.querySelector(".menu-slot-key");
+      if (key !== null) {
+        const label = index === 0 ? t("menu.slot.a") : t("menu.slot.b");
+        setText(key as HTMLElement, this.active === index ? label + " · " + t("menu.slot.active") : label);
+      }
+      setText(name, WEAPONS[this.slots[index]].name);
+      button.classList.toggle("is-active", this.active === index);
+      button.setAttribute("aria-pressed", this.active === index ? "true" : "false");
+    }
+
+    setText(this.equipButton, t("menu.equip", { slot: this.active === 0 ? t("menu.slot.a") : t("menu.slot.b") }));
+    setText(this.coins, String(this.meta.coins));
+    this.syncRecords();
+  }
+
+  /** Pie de records: la cuenta, no la partida. */
+  private syncRecords(): void {
+    // Tres claves, una linea: el catalogo no compone frases, las compone la Pantalla.
+    setText(
+      this.records,
+      [
+        t("menu.records.bestWave") + " " + this.meta.bestWave,
+        this.meta.bestTimeSec + " s",
+        t("menu.records.runs") + " " + this.meta.runsPlayed,
+      ].join(" · "),
+    );
+  }
+
   private readonly syncMeta = (): void => {
     setText(this.coins, String(this.meta.coins));
     this.syncRecords();
   };
 
-  /**
-   * Pie de records: la cuenta, no la partida. Se lee del MetaProgress que el
-   * Menu ya recibe, asi que un Run cerrado aparece sin recargar la pagina.
-   */
-  private syncRecords(): void {
-    setText(
-      this.records,
-      "MEJOR OLEADA: " +
-        this.meta.bestWave +
-        " · " +
-        this.meta.bestTimeSec +
-        " s · PARTIDAS: " +
-        this.meta.runsPlayed,
-    );
-  }
-
-  private toggle(id: WeaponId): void {
-    const picked = this.selected.indexOf(id);
-    if (picked >= 0) {
-      this.selected.splice(picked, 1);
-      this.refresh();
-      return;
+  /** Relee el catalogo cuando cambia el idioma: no hay texto escrito a mano. */
+  private applyLang(): void {
+    setText(this.subtitle, t("menu.subtitle"));
+    setText(this.hint, t("menu.hint"));
+    setText(this.coinsLabel, t("menu.coins"));
+    setText(this.settingsText, t("menu.actions.settings"));
+    setText(this.shopText, t("menu.actions.shop"));
+    setText(this.startText, t("menu.actions.start"));
+    for (const [code, button] of this.langButtons) {
+      button.classList.toggle("is-active", code === getLang());
+      button.setAttribute("aria-pressed", code === getLang() ? "true" : "false");
+      button.setAttribute("aria-label", t("settings.lang") + ": " + code.toUpperCase());
     }
-    if (this.selected.length >= LOADOUT_SIZE) {
-      // Tercera tarjeta: se avisa en vez de sacar una al azar.
-      setText(this.hint, "Ya hay dos armas: saca una para cambiar.");
-      return;
+    for (const [key, button] of this.hotspots) {
+      const dps = button.querySelector(".weapon-stat--dps");
+      if (dps !== null) setText(dps as HTMLElement, weaponDpsLabel(key));
     }
-    this.selected.push(id);
     this.refresh();
-  }
-
-  private refresh(): void {
-    for (const [id, card] of this.cards) {
-      const picked = this.selected.includes(id);
-      card.classList.toggle("selected", picked);
-      card.setAttribute("aria-pressed", picked ? "true" : "false");
-      const state = this.states.get(id);
-      if (state !== undefined) setText(state, picked ? "Equipada" : "Elegir");
-    }
-    setText(this.coins, String(this.meta.coins));
-    this.syncRecords();
-    const missing = LOADOUT_SIZE - this.selected.length;
-    this.start.disabled = missing !== 0;
-    if (missing === 2) setText(this.hint, "Elegi dos armas para arrancar.");
-    else if (missing === 1) setText(this.hint, "Falta una.");
-    else setText(this.hint, "ENTER o clic en Arrancar.");
   }
 
   private handleKey(event: KeyboardEvent): boolean {
     if (event.key === "Enter") {
+      // Con un control enfocado, Enter es de ese control: el atajo solo vale en el lienzo.
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && active !== this.root && this.root.contains(active)) {
+        if (active.tagName === "BUTTON" || active.tagName === "INPUT") return false;
+      }
       this.startRun();
+      return true;
+    }
+    if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+      const step = event.key === "ArrowLeft" ? -1 : 1;
+      const index = (WEAPON_ORDER.indexOf(this.focused) + step + WEAPON_ORDER.length) % WEAPON_ORDER.length;
+      const next = WEAPON_ORDER[index];
+      if (next !== undefined) {
+        this.focus(next);
+        this.preview(next);
+      }
+      return true;
+    }
+    if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+      this.setActive(this.active === 0 ? 1 : 0);
       return true;
     }
     const slot = Number.parseInt(event.key, 10);
     if (!Number.isInteger(slot) || slot < 1 || slot > WEAPON_ORDER.length) return false;
     const id = WEAPON_ORDER[slot - 1];
-    if (id !== undefined) this.toggle(id);
+    if (id !== undefined) {
+      this.focus(id);
+      this.equip(id);
+    }
     return true;
   }
+}
 
-  private startRun(): void {
-    if (this.selected.length !== LOADOUT_SIZE) return;
-    const onStart = this.onStart;
-    const loadout: [WeaponId, WeaponId] = [this.selected[0], this.selected[1]];
-    this.hide();
-    onStart?.(loadout);
-  }
+function prefersReducedMotion(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }

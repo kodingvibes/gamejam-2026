@@ -1,0 +1,137 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Propuesta Menú — Neon Drift 3D</title>
+<style>
+  :root{--bg:#0a0a0f;--cyan:#39e6ff;--mag:#ff3ec8;--accent:#19f0c8;--gold:#ffd700;--ink:#e8fbff;--dim:#7fa8b8;--font:"SF Mono",Menlo,Consolas,ui-monospace,monospace}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#05060a;font-family:var(--font);color:var(--ink);padding:26px;display:flex;flex-direction:column;gap:26px}
+  .label{font-size:10px;letter-spacing:.3em;text-transform:uppercase;color:var(--dim);margin-bottom:8px}
+  .frame{position:relative;overflow:hidden;background:radial-gradient(120% 90% at 40% 40%,#101a2e 0%,#080a12 55%,#04050a 100%);border:1px solid rgba(57,230,255,.18);box-shadow:0 30px 90px rgba(0,0,0,.8)}
+  .desktop{width:1240px;height:760px}.phone{width:844px;height:390px}
+  .scene{position:absolute;inset:0}
+  .stars{position:absolute;inset:0;background-image:radial-gradient(1px 1px at 12% 18%,rgba(232,251,255,.8),transparent),radial-gradient(1px 1px at 68% 9%,rgba(232,251,255,.55),transparent),radial-gradient(1px 1px at 38% 32%,rgba(232,251,255,.6),transparent),radial-gradient(1px 1px at 85% 26%,rgba(232,251,255,.45),transparent),radial-gradient(1px 1px at 22% 62%,rgba(232,251,255,.4),transparent),radial-gradient(1px 1px at 92% 55%,rgba(232,251,255,.35),transparent)}
+  .nebula{position:absolute;left:0;right:26%;top:22%;height:56%;background:radial-gradient(ellipse at 42% 50%,rgba(57,230,255,.16),rgba(255,62,200,.08) 46%,transparent 74%);filter:blur(20px);opacity:.9}
+  .floor{position:absolute;left:-20%;right:-20%;bottom:-40%;height:74%;transform:perspective(560px) rotateX(64deg);transform-origin:50% 0;background:linear-gradient(to top,rgba(57,230,255,.18),transparent 70%),repeating-linear-gradient(to right,rgba(57,230,255,.22) 0 1px,transparent 1px 62px),repeating-linear-gradient(to bottom,rgba(255,62,200,.16) 0 1px,transparent 1px 54px);mask-image:linear-gradient(to top,#000 8%,transparent 74%)}
+  .horizon{display:none}
+  .pedestal{position:absolute;width:150px;display:flex;flex-direction:column;align-items:center;gap:9px;transform-origin:50% 100%}
+  .p-ring{width:140px;height:30px;border-radius:50%;border:1px solid rgba(57,230,255,.5);background:radial-gradient(ellipse at 50% 50%,rgba(57,230,255,.3),transparent 72%);box-shadow:0 0 18px rgba(57,230,255,.2)}
+  .prop{width:118px;height:52px;filter:drop-shadow(0 0 9px rgba(57,230,255,.55))}
+  .p-name{font-size:9px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim)}
+  .pedestal.focus .p-ring{border-color:var(--cyan);box-shadow:0 0 40px rgba(57,230,255,.5),inset 0 0 26px rgba(57,230,255,.22)}
+  .pedestal.focus .p-name{color:var(--cyan);text-shadow:0 0 12px rgba(57,230,255,.75)}
+  .pedestal.focus .prop{filter:drop-shadow(0 0 16px rgba(57,230,255,.85))}
+  .ship{position:absolute;left:35%;top:50.5%;transform:translate(-50%,-50%);width:236px;height:124px;filter:drop-shadow(0 0 20px rgba(57,230,255,.5))}
+  .ship-tag{position:absolute;left:35%;top:calc(50.5% + 68px);transform:translateX(-50%);font-size:9px;letter-spacing:.24em;text-transform:uppercase;color:rgba(127,168,184,.9);white-space:nowrap}
+  .drone{position:absolute;width:28px;height:15px;border:1px solid rgba(255,62,200,.65);border-radius:3px;background:rgba(255,62,200,.1);box-shadow:0 0 16px rgba(255,62,200,.4)}
+  .brand{position:absolute;left:44px;top:34px;z-index:3}
+  .brand h1{font-size:50px;line-height:1.02;letter-spacing:.2em;text-transform:uppercase;color:#fff;text-shadow:0 0 12px rgba(57,230,255,.9),0 0 44px rgba(57,230,255,.45),0 0 90px rgba(255,62,200,.35)}
+  .brand p{margin-top:9px;font-size:10px;letter-spacing:.4em;text-transform:uppercase;color:var(--mag);text-shadow:0 0 14px rgba(255,62,200,.55)}
+  .brand .kicker{margin-top:14px;font-size:9px;letter-spacing:.22em;color:rgba(127,168,184,.85);text-transform:uppercase}
+  .detail{position:absolute;right:26px;top:26px;bottom:104px;width:322px;z-index:3;display:flex;flex-direction:column;gap:12px;padding:20px;background:linear-gradient(180deg,rgba(9,11,18,.96),rgba(9,11,18,.9));border:1px solid rgba(57,230,255,.22);border-radius:6px;box-shadow:0 24px 70px rgba(0,0,0,.7),inset 0 0 50px rgba(57,230,255,.05)}
+  .eyebrow{font-size:9px;letter-spacing:.3em;text-transform:uppercase;color:var(--mag)}
+  .w-title{font-size:30px;letter-spacing:.14em;text-transform:uppercase;color:#fff;text-shadow:0 0 18px rgba(57,230,255,.6)}
+  .w-role{font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--accent)}
+  .w-desc{font-size:11px;line-height:1.55;color:var(--dim)}
+  .stat{display:flex;flex-direction:column;gap:5px}
+  .stat-top{display:flex;justify-content:space-between;font-size:9px;letter-spacing:.22em;text-transform:uppercase;color:var(--dim)}
+  .meter{height:4px;background:rgba(255,255,255,.08);border-radius:2px;overflow:hidden}
+  .meter i{display:block;height:100%;background:linear-gradient(90deg,var(--cyan),var(--accent));box-shadow:0 0 12px rgba(57,230,255,.7)}
+  .demo{margin-top:auto;display:flex;gap:9px;align-items:flex-start;padding:10px;border:1px solid rgba(57,230,255,.2);border-radius:4px;background:rgba(57,230,255,.05)}
+  .demo-key{color:var(--cyan);font-size:13px;line-height:1;text-shadow:0 0 12px rgba(57,230,255,.8)}
+  .demo b{display:block;font-size:9px;letter-spacing:.2em;text-transform:uppercase;color:var(--ink)}
+  .demo span{font-size:10px;line-height:1.45;color:var(--dim)}
+  .lock{display:flex;align-items:center;gap:8px;font-size:9px;letter-spacing:.18em;text-transform:uppercase;color:rgba(255,62,200,.8);border:1px dashed rgba(255,62,200,.4);border-radius:4px;padding:9px 10px}
+  .slots{display:flex;gap:10px}
+  .slot{flex:1;display:flex;flex-direction:column;gap:5px;padding:10px;border:1px solid rgba(57,230,255,.32);border-radius:4px;background:rgba(20,52,62,.42)}
+  .slot.active{border-color:var(--cyan);box-shadow:0 0 22px rgba(57,230,255,.3),inset 0 0 26px rgba(57,230,255,.08)}
+  .slot .k{font-size:8px;letter-spacing:.22em;color:var(--dim);text-transform:uppercase}
+  .slot .n{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink)}
+  .slot svg{width:60px;height:24px}
+  .actionbar{position:absolute;left:26px;right:26px;bottom:22px;height:64px;z-index:3;display:flex;align-items:center;gap:20px;padding:0 18px;background:rgba(9,11,18,.94);border:1px solid rgba(255,255,255,.09);border-radius:6px}
+  .coins{display:flex;flex-direction:column;gap:2px}
+  .coins .k{font-size:8px;letter-spacing:.26em;color:var(--dim);text-transform:uppercase}
+  .coins .v{font-size:19px;color:var(--gold);text-shadow:0 0 14px rgba(255,215,0,.5)}
+  .records{font-size:9px;letter-spacing:.16em;color:rgba(127,168,184,.85);text-transform:uppercase;line-height:1.7}
+  .spacer{flex:1}
+  .btn{font-family:var(--font);font-size:10px;letter-spacing:.2em;text-transform:uppercase;padding:11px 16px;border-radius:4px;cursor:pointer}
+  .btn.ghost{background:transparent;color:var(--ink);border:1px solid rgba(255,255,255,.2)}
+  .btn.ghost.on{color:var(--accent);border-color:rgba(25,240,200,.6)}
+  .btn.primary{background:linear-gradient(180deg,rgba(57,230,255,.22),rgba(25,240,200,.14));color:#fff;border:1px solid var(--cyan);box-shadow:0 0 26px rgba(57,230,255,.35),inset 0 0 26px rgba(57,230,255,.12)}
+  .phone .brand{left:22px;top:16px}.phone .brand h1{font-size:24px}.phone .brand p{margin-top:5px;font-size:8px;letter-spacing:.3em}.phone .brand .kicker{display:none}
+  .phone .horizon{display:none}
+  .phone .nebula{left:-10%;right:-10%;top:8%;height:74%;opacity:.45}
+  .phone .ship{left:50%;top:23%;width:118px;height:62px;filter:drop-shadow(0 0 12px rgba(57,230,255,.45))}
+  .phone .pedestal{width:130px}.phone .prop{width:96px;height:44px}.phone .p-ring{width:118px;height:24px}
+  .phone .sheet{position:absolute;left:0;right:0;bottom:0;z-index:4;display:flex;align-items:center;gap:14px;padding:11px 16px;background:linear-gradient(180deg,rgba(9,11,18,.96),rgba(6,8,14,.99));border-top:1px solid rgba(57,230,255,.28)}
+  .phone .sheet .who{display:flex;flex-direction:column;gap:3px;min-width:118px}
+  .phone .sheet .who b{font-size:14px;letter-spacing:.14em;text-transform:uppercase;color:#fff}
+  .phone .sheet .who span{font-size:8px;letter-spacing:.2em;text-transform:uppercase;color:var(--accent)}
+  .phone .sheet .bars{display:flex;gap:10px}
+  .phone .sheet .bars .stat{width:66px}
+  .phone .slot{flex:0 0 92px;padding:7px 8px}
+</style>
+</head><body>
+<div><div class="label">Propuesta · escritorio 1240 × 760</div>
+<div class="frame desktop" id="desktop">
+  <div class="scene">
+    <div class="stars"></div><div class="nebula"></div><div class="horizon"></div><div class="floor"></div>
+    <svg class="ship" viewBox="0 0 236 124">
+      <polygon points="118,8 168,80 118,64 68,80" fill="#0d1a24" stroke="#39e6ff" stroke-width="2.2"/>
+      <polygon points="118,28 146,72 118,60 90,72" fill="rgba(57,230,255,.2)" stroke="#19f0c8" stroke-width="1.4"/>
+      <rect x="36" y="66" width="48" height="10" rx="4" fill="#0d1a24" stroke="#39e6ff" stroke-width="1.8"/>
+      <rect x="152" y="66" width="48" height="10" rx="4" fill="#0d1a24" stroke="#39e6ff" stroke-width="1.8"/>
+      <circle cx="118" cy="56" r="5.5" fill="#19f0c8" opacity=".95"/>
+    </svg>
+    <div class="ship-tag">Loadout montado · Plasma + Pulse</div>
+    <div class="drone" style="left:36%;top:31%"></div>
+    <div class="drone" style="left:40%;top:26%;width:20px;height:11px;opacity:.75"></div>
+    <div class="pedestal focus" style="left:11%;bottom:146px;transform:translateX(-50%) scale(0.9)"><svg class="prop" viewBox="0 0 120 54"><rect x="8" y="20" width="66" height="14" rx="4" fill="#0c1722" stroke="#39e6ff" stroke-width="2.4"/><rect x="74" y="24" width="30" height="6" rx="3" fill="#0c1722" stroke="#39e6ff" stroke-width="2.2"/><rect x="20" y="11" width="20" height="9" rx="2" fill="#0c1722" stroke="#19f0c8" stroke-width="1.8"/><circle cx="104" cy="27" r="3.2" fill="#39e6ff"/></svg><div class="p-name">Plasma · 1</div><div class="p-ring"></div></div>
+    <div class="pedestal" style="left:23%;bottom:158px;transform:translateX(-50%) scale(0.96)"><svg class="prop" viewBox="0 0 120 54"><rect x="8" y="19" width="52" height="16" rx="4" fill="#0c1722" stroke="#a9f7ff" stroke-width="2.4"/><rect x="60" y="15" width="26" height="6" rx="3" fill="#0c1722" stroke="#a9f7ff" stroke-width="2"/><rect x="60" y="24" width="30" height="6" rx="3" fill="#0c1722" stroke="#a9f7ff" stroke-width="2"/><rect x="60" y="33" width="26" height="6" rx="3" fill="#0c1722" stroke="#a9f7ff" stroke-width="2"/></svg><div class="p-name">Pulse · 2</div><div class="p-ring"></div></div>
+    <div class="pedestal" style="left:35%;bottom:140px;transform:translateX(-50%) scale(0.88)"><svg class="prop" viewBox="0 0 120 54"><rect x="10" y="16" width="46" height="22" rx="6" fill="#0c1722" stroke="#ff3ec8" stroke-width="2.4"/><circle cx="41" cy="27" r="9" fill="none" stroke="#ff3ec8" stroke-width="2"/><rect x="56" y="21" width="34" height="12" rx="4" fill="#0c1722" stroke="#ff3ec8" stroke-width="2.4"/><rect x="90" y="18" width="10" height="18" rx="3" fill="#0c1722" stroke="#ff3ec8" stroke-width="2"/></svg><div class="p-name">Grenade · 3</div><div class="p-ring"></div></div>
+    <div class="pedestal" style="left:47%;bottom:156px;transform:translateX(-50%) scale(0.94)"><svg class="prop" viewBox="0 0 120 54"><rect x="10" y="20" width="44" height="14" rx="4" fill="#0c1722" stroke="#9d7bff" stroke-width="2.4"/><path d="M54 22 L78 14 M54 27 L82 27 M54 32 L78 40" stroke="#9d7bff" stroke-width="2.6" fill="none"/><circle cx="84" cy="13" r="3" fill="#c9b4ff"/><circle cx="88" cy="27" r="3" fill="#c9b4ff"/><circle cx="84" cy="41" r="3" fill="#c9b4ff"/></svg><div class="p-name">Electric · 4</div><div class="p-ring"></div></div>
+    <div class="pedestal" style="left:59%;bottom:138px;transform:translateX(-50%) scale(0.86)"><svg class="prop" viewBox="0 0 120 54"><rect x="10" y="19" width="52" height="16" rx="4" fill="#0c1722" stroke="#ff8a3d" stroke-width="2.4"/><rect x="62" y="22" width="34" height="10" rx="4" fill="#0c1722" stroke="#ff8a3d" stroke-width="2.4"/><path d="M96 24 L110 20 M96 31 L112 34" stroke="#ff8a3d" stroke-width="2.2"/><circle cx="22" cy="27" r="7" fill="none" stroke="#ff8a3d" stroke-width="1.8"/></svg><div class="p-name">Flame · 5</div><div class="p-ring"></div></div>
+  </div>
+  <div class="brand"><h1>Neon<br>Drift</h1><p>Armería orbital</p><div class="kicker">1–5 elige · ← → enfoca · Enter arranca</div></div>
+  <aside class="detail">
+    <div class="eyebrow">Arma enfocada · 1 de 5</div>
+    <div class="w-title">Plasma</div>
+    <div class="w-role">Rol · equilibrio</div>
+    <div class="w-desc">Un proyectil recto, equilibrado. La referencia contra la que se miden las otras cuatro.</div>
+    <div class="stat"><div class="stat-top"><span>Daño</span><span>15</span></div><div class="meter"><i style="width:58%"></i></div></div>
+    <div class="stat"><div class="stat-top"><span>Cadencia</span><span>0,30 s</span></div><div class="meter"><i style="width:46%"></i></div></div>
+    <div class="stat"><div class="stat-top"><span>Alcance</span><span>16,7 m</span></div><div class="meter"><i style="width:82%"></i></div></div>
+    <div class="stat"><div class="stat-top"><span>DPS</span><span>50</span></div><div class="meter"><i style="width:55%"></i></div></div>
+    <div class="demo"><div class="demo-key">▷</div><div><b>Demo de Arma</b><span>Enfoca un Arma para verla disparar contra los drones.</span></div></div>
+    <div class="lock">◆ Evolución bloqueada · se ofrece desde el nivel 3</div>
+    <div class="slots">
+      <div class="slot active"><span class="k">Slot A · activo</span><span class="n">Plasma</span><svg class="prop" viewBox="0 0 120 54"><rect x="8" y="20" width="66" height="14" rx="4" fill="#0c1722" stroke="#39e6ff" stroke-width="2.4"/><rect x="74" y="24" width="30" height="6" rx="3" fill="#0c1722" stroke="#39e6ff" stroke-width="2.2"/><rect x="20" y="11" width="20" height="9" rx="2" fill="#0c1722" stroke="#19f0c8" stroke-width="1.8"/><circle cx="104" cy="27" r="3.2" fill="#39e6ff"/></svg></div>
+      <div class="slot"><span class="k">Slot B</span><span class="n">Pulse</span><svg class="prop" viewBox="0 0 120 54"><rect x="8" y="19" width="52" height="16" rx="4" fill="#0c1722" stroke="#a9f7ff" stroke-width="2.4"/><rect x="60" y="15" width="26" height="6" rx="3" fill="#0c1722" stroke="#a9f7ff" stroke-width="2"/><rect x="60" y="24" width="30" height="6" rx="3" fill="#0c1722" stroke="#a9f7ff" stroke-width="2"/><rect x="60" y="33" width="26" height="6" rx="3" fill="#0c1722" stroke="#a9f7ff" stroke-width="2"/></svg></div>
+    </div>
+  </aside>
+  <div class="actionbar">
+    <div class="coins"><span class="k">Monedas</span><span class="v">1 240</span></div>
+    <div class="records">Mejor oleada 12 · 4:31<br>Partidas 37</div>
+    <div class="spacer"></div>
+    <button class="btn ghost on">ES</button><button class="btn ghost">EN</button>
+    <button class="btn ghost">Ajustes</button><button class="btn ghost">Tienda</button>
+    <button class="btn primary">Arrancar</button>
+  </div>
+</div></div>
+
+<div><div class="label">Propuesta · teléfono en horizontal 844 × 390 (carrusel)</div>
+<div class="frame phone" id="phone">
+  <div class="scene">
+    <div class="stars"></div><div class="nebula"></div><div class="floor"></div>
+    <svg class="ship" viewBox="0 0 236 124"><polygon points="118,8 168,80 118,64 68,80" fill="#0d1a24" stroke="#39e6ff" stroke-width="3"/><polygon points="118,28 146,72 118,60 90,72" fill="rgba(57,230,255,.2)" stroke="#19f0c8" stroke-width="2"/><rect x="36" y="66" width="48" height="10" rx="4" fill="#0d1a24" stroke="#39e6ff" stroke-width="2.4"/><rect x="152" y="66" width="48" height="10" rx="4" fill="#0d1a24" stroke="#39e6ff" stroke-width="2.4"/><circle cx="118" cy="56" r="5.5" fill="#19f0c8" opacity=".95"/></svg>
+    <div class="pedestal" style="left:27%;bottom:150px;transform:translateX(-50%) scale(.82)"><svg class="prop" viewBox="0 0 120 54"><rect x="10" y="16" width="46" height="22" rx="6" fill="#0c1722" stroke="#ff3ec8" stroke-width="2.4"/><circle cx="41" cy="27" r="9" fill="none" stroke="#ff3ec8" stroke-width="2"/><rect x="56" y="21" width="34" height="12" rx="4" fill="#0c1722" stroke="#ff3ec8" stroke-width="2.4"/><rect x="90" y="18" width="10" height="18" rx="3" fill="#0c1722" stroke="#ff3ec8" stroke-width="2"/></svg><div class="p-name">Grenade</div><div class="p-ring"></div></div>
+    <div class="pedestal focus" style="left:50%;bottom:158px;transform:translateX(-50%)"><svg class="prop" viewBox="0 0 120 54"><rect x="8" y="20" width="66" height="14" rx="4" fill="#0c1722" stroke="#39e6ff" stroke-width="2.4"/><rect x="74" y="24" width="30" height="6" rx="3" fill="#0c1722" stroke="#39e6ff" stroke-width="2.2"/><rect x="20" y="11" width="20" height="9" rx="2" fill="#0c1722" stroke="#19f0c8" stroke-width="1.8"/><circle cx="104" cy="27" r="3.2" fill="#39e6ff"/></svg><div class="p-name">Plasma · 1</div><div class="p-ring"></div></div>
+    <div class="pedestal" style="left:73%;bottom:150px;transform:translateX(-50%) scale(.82)"><svg class="prop" viewBox="0 0 120 54"><rect x="8" y="19" width="52" height="16" rx="4" fill="#0c1722" stroke="#a9f7ff" stroke-width="2.4"/><rect x="60" y="15" width="26" height="6" rx="3" fill="#0c1722" stroke="#a9f7ff" stroke-width="2"/><rect x="60" y="24" width="30" height="6" rx="3" fill="#0c1722" stroke="#a9f7ff" stroke-width="2"/><rect x="60" y="33" width="26" height="6" rx="3" fill="#0c1722" stroke="#a9f7ff" stroke-width="2"/></svg><div class="p-name">Pulse</div><div class="p-ring"></div></div>
+  </div>
+  <div class="brand"><h1>Neon Drift</h1><p>Armería orbital</p></div>
+  <div class="sheet">
+    <div class="who"><b>Plasma</b><span>Rol · equilibrio</span></div>
+    <div class="bars">    <div class="stat"><div class="stat-top"><span>Daño</span><span></span></div><div class="meter"><i style="width:58%"></i></div></div>    <div class="stat"><div class="stat-top"><span>Cad.</span><span></span></div><div class="meter"><i style="width:46%"></i></div></div>    <div class="stat"><div class="stat-top"><span>Alc.</span><span></span></div><div class="meter"><i style="width:82%"></i></div></div></div>
+    <div class="slot active"><span class="k">A</span><span class="n">Plasma</span></div>
+    <div class="slot"><span class="k">B</span><span class="n">Pulse</span></div>
+    <button class="btn primary">Arrancar</button>
+  </div>
+</div></div>
+</body></html>

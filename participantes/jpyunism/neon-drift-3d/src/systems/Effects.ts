@@ -25,6 +25,14 @@ export const EFFECTS_TUNING = {
   /** La explosion arranca en esta fraccion del radio final. */
   blastStartScale: 0.3,
   blastOpacity: 0.9,
+  /** Cono del Electrico: es un rayo instantaneo, la unica prueba visual es esta cuña. */
+  coneDuration: 0.18,
+  /** El relleno apenas se insinua: la descarga la lee el borde. */
+  coneOpacity: 0.14,
+  coneEdgeOpacity: 0.62,
+  coneEdgeInner: 0.9,
+  coneSegments: 26,
+  coneHeight: 0.16,
   /** Altura del anillo de la explosion sobre el piso. */
   blastHeight: 0.25,
   /** Anillo del aviso de aparicion: arranca chico, llega al radio y se apaga. */
@@ -61,6 +69,12 @@ interface Telegraph {
   geometry: THREE.RingGeometry;
   radius: number;
   duration: number;
+  age: number;
+}
+
+interface Cone {
+  group: THREE.Group;
+  materials: THREE.MeshBasicMaterial[];
   age: number;
 }
 
@@ -102,6 +116,12 @@ export class Effects {
   private readonly blasts: Blast[] = [];
   private readonly zones: FireZone[] = [];
   private readonly arcs: Arc[] = [];
+  private readonly cones: Cone[] = [];
+
+  /** Cuñas vivas: el gate comprueba que el rayo dejo rastro. */
+  get liveCones(): number {
+    return this.cones.length;
+  }
   private readonly telegraphs: Telegraph[] = [];
   private readonly ringGeometry: THREE.RingGeometry;
   private readonly discGeometry: THREE.CircleGeometry;
@@ -202,6 +222,63 @@ export class Effects {
   }
 
   /**
+   * Cono del Electrico: una cuña plana desde el origen hasta el alcance.
+   *
+   * El Arma no dispara proyectiles —pega en cono al instante— asi que sin esto el
+   * jugador no ve nada: solo los numeros de dano. La cuña se apaga sola en un par de
+   * frames y es la prueba visual de que el rayo salio y hasta donde llego.
+   */
+  spawnCone(
+    origin: THREE.Vector3,
+    direction: THREE.Vector3,
+    range: number,
+    halfAngle: number,
+    color: number = COLORS.arc,
+  ): void {
+    if (range <= 0 || halfAngle <= 0) return;
+    const group = new THREE.Group();
+    group.position.set(origin.x, EFFECTS_TUNING.coneHeight, origin.z);
+    group.rotation.y = -Math.atan2(direction.z, direction.x);
+
+    // Relleno tenue y arco del borde: juntos leen como descarga, no como una losa.
+    const fillGeometry = new THREE.CircleGeometry(range, EFFECTS_TUNING.coneSegments, -halfAngle, halfAngle * 2);
+    fillGeometry.rotateX(-Math.PI / 2);
+    const fillMaterial = new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: EFFECTS_TUNING.coneOpacity,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    group.add(new THREE.Mesh(fillGeometry, fillMaterial));
+
+    const edgeGeometry = new THREE.RingGeometry(
+      range * EFFECTS_TUNING.coneEdgeInner,
+      range,
+      EFFECTS_TUNING.coneSegments,
+      1,
+      -halfAngle,
+      halfAngle * 2,
+    );
+    edgeGeometry.rotateX(-Math.PI / 2);
+    const edgeMaterial = new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: EFFECTS_TUNING.coneEdgeOpacity,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    group.add(new THREE.Mesh(edgeGeometry, edgeMaterial));
+
+    this.scene.add(group);
+    fillMaterial.userData["base"] = EFFECTS_TUNING.coneOpacity;
+    edgeMaterial.userData["base"] = EFFECTS_TUNING.coneEdgeOpacity;
+    this.cones.push({ group, materials: [fillMaterial, edgeMaterial], age: 0 });
+  }
+
+  /**
    * Rayo del Arco en Cadena: una linea entre dos Hostiles que se apaga sola.
    * Es el unico aviso de que el arco paso, asi que va por encima de la arena y con el
    * color de la descarga electrica.
@@ -234,6 +311,21 @@ export class Effects {
   update(dt: number): ZoneTick[] {
     const delta = Math.max(0, dt);
     const ticks: ZoneTick[] = [];
+
+    for (let index = this.cones.length - 1; index >= 0; index -= 1) {
+      const cone = this.cones[index];
+      cone.age += delta;
+      const progress = Math.min(1, cone.age / EFFECTS_TUNING.coneDuration);
+      const fade = 1 - progress;
+      for (const material of cone.materials) material.opacity = material.userData["base"] * fade;
+      if (progress < 1) continue;
+      this.scene.remove(cone.group);
+      cone.group.traverse((node) => {
+        if (node instanceof THREE.Mesh) node.geometry.dispose();
+      });
+      for (const material of cone.materials) material.dispose();
+      this.cones.splice(index, 1);
+    }
 
     for (let index = this.blasts.length - 1; index >= 0; index -= 1) {
       const blast = this.blasts[index];

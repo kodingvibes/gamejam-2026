@@ -1,6 +1,9 @@
 import "./ui.css";
+import "./lang.css";
 import type { ControlSettings } from "../store/ControlSettings";
 import { el, mount, ownKeys, setText, stack, withId } from "./dom";
+import { getLang, onLangChange, setLang, t } from "./i18n";
+import type { Lang } from "./i18n";
 
 /** Pasos del slider de volumen: el AudioController redondea a 0.05. */
 const VOLUME_STEP = 0.05;
@@ -50,6 +53,9 @@ export class SettingsOverlay {
   private readonly musicRange: HTMLInputElement;
   private readonly musicValue: HTMLElement;
   private readonly toggles: { button: HTMLButtonElement; key: ToggleKey }[] = [];
+  private readonly langLabel: HTMLElement;
+  private readonly langHint: HTMLElement;
+  private readonly langButtons: { button: HTMLButtonElement; lang: Lang }[] = [];
   private onClose: (() => void) | null = null;
   private release: (() => void) | null = null;
 
@@ -90,6 +96,20 @@ export class SettingsOverlay {
     musicRange.addEventListener("input", () => this.applyMusicVolume());
     const musicValue = el("span", "settings-value");
 
+    // Idioma: el switch vive aca y en el Menu, y la eleccion se persiste con el resto.
+    const langLabel = el("span", "settings-label", t("settings.lang"));
+    const langSwitch = stack(
+      "lang-switch",
+      this.buildLangButton("settings-lang-es", "es", "ES", t("settings.lang.es")),
+      this.buildLangButton("settings-lang-en", "en", "EN", t("settings.lang.en")),
+    );
+    const langHint = el("p", "overlay-hint", t("settings.lang.hint"));
+    const langBlock = stack(
+      "settings-lang-block",
+      stack("settings-row settings-row--lang", langLabel, langSwitch),
+      langHint,
+    );
+
     const autoFire = this.buildToggle("settings-autofire", "Auto-fire", "autoFire");
     const assist = this.buildToggle("settings-assist", "Asistencia de apuntado", "aimAssist");
     const arrows = this.buildToggle("settings-threats", "Flechas de amenaza", "threatArrows");
@@ -108,6 +128,7 @@ export class SettingsOverlay {
     const panel = stack(
       "overlay-panel settings-panel",
       el("h2", "overlay-title", "Ajustes"),
+      langBlock,
       stack("settings-row", el("span", "settings-label", "Volumen"), volume, volumeValue),
       stack("settings-row", el("span", "settings-label", "Sonido"), mute),
       stack("settings-row", el("span", "settings-label", "Musica"), musicToggle),
@@ -129,6 +150,11 @@ export class SettingsOverlay {
     this.musicToggle = musicToggle;
     this.musicRange = musicRange;
     this.musicValue = musicValue;
+    this.langLabel = langLabel;
+    this.langHint = langHint;
+    this.syncLang();
+    // Un cambio de idioma desde cualquier lado re-renderiza esta capa, este o no visible.
+    onLangChange(() => this.syncLang());
   }
 
   show(onClose?: () => void): void {
@@ -139,6 +165,7 @@ export class SettingsOverlay {
     this.syncMusic();
     this.syncMusicVolume();
     this.syncToggles();
+    this.syncLang();
     this.root.hidden = false;
     this.release?.();
     this.release = ownKeys((event) => {
@@ -176,6 +203,31 @@ export class SettingsOverlay {
       button.setAttribute("aria-pressed", on ? "true" : "false");
       button.classList.toggle("is-muted", !on);
     }
+  }
+
+  /** Un boton ES o EN: llama a setLang y la copia de la fila se sincroniza sola. */
+  private buildLangButton(id: string, lang: Lang, label: string, name: string): HTMLButtonElement {
+    const button = withId("button", id, "lang-button");
+    button.type = "button";
+    button.textContent = label;
+    button.title = name;
+    button.setAttribute("aria-label", name);
+    button.setAttribute("aria-pressed", "false");
+    button.addEventListener("click", () => setLang(lang));
+    this.langButtons.push({ button, lang });
+    return button;
+  }
+
+  /** Marca el idioma activo y traduce la copia propia de la fila. */
+  private syncLang(): void {
+    const active = getLang();
+    for (const entry of this.langButtons) {
+      const chosen = entry.lang === active;
+      entry.button.classList.toggle("is-active", chosen);
+      entry.button.setAttribute("aria-pressed", chosen ? "true" : "false");
+    }
+    setText(this.langLabel, t("settings.lang"));
+    setText(this.langHint, t("settings.lang.hint"));
   }
 
   private close(): void {

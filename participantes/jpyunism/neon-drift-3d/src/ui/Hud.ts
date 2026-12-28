@@ -1,5 +1,9 @@
 import "./ui.css";
 import type { RunSnapshot } from "../core/RunState";
+import "./hud-art.css";
+import { WEAPONS } from "../core/Constants";
+import type { WeaponId } from "../core/Constants";
+import { weaponArtUrl } from "../world/WeaponArt";
 import { el, mount, setText, setWidthPercent, stack, withId } from "./dom";
 
 export interface HudActions {
@@ -17,6 +21,14 @@ const SLOT_COUNT = 2;
 const BUFF_SLOTS = 6;
 /** Debajo de esta fraccion la ficha avisa que se esta apagando. */
 const BUFF_EXPIRING_RATIO = 0.25;
+
+/**
+ * Arma del catalogo por nombre visible. El RunSnapshot publica el nombre del Arma en la
+ * ranura, no su id: el id es cosa del catalogo y el snapshot es lo que lee el gate.
+ */
+const WEAPON_BY_NAME = new Map<string, WeaponId>(
+  (Object.keys(WEAPONS) as WeaponId[]).map((id) => [WEAPONS[id].name, id]),
+);
 
 /** Porcentaje 0-100 de value sobre max, tolerante a max 0. */
 function percent(value: number, max: number): number {
@@ -56,6 +68,7 @@ export class Hud {
   private readonly audio: HTMLButtonElement;
   private readonly slots: HTMLButtonElement[] = [];
   private readonly slotNames: HTMLElement[] = [];
+  private readonly slotArts: HTMLImageElement[] = [];
   private readonly slotCooldowns: HTMLElement[] = [];
   /** Cooldown maximo visto por ranura: la barra se escala contra el. */
   private readonly cooldownPeaks: number[] = [];
@@ -122,14 +135,20 @@ export class Hud {
       const cooldown = el("span", "cooldown");
       const ready = el("span", "hud-slot-cd");
       ready.append(cooldown);
+      // Arte del Arma: el prop del Menu capturado. Sin captura queda oculto y el slot
+      // sigue siendo el texto de siempre (ADR 0021).
+      const art = el("img", "hud-slot-art");
+      art.alt = "";
+      art.hidden = true;
       const slot = withId("button", "hud-slot-" + index, "hud-slot");
       slot.type = "button";
       slot.title = "Q cambia de arma";
-      slot.append(el("span", "hud-slot-key", String(index + 1)), name, ready);
+      slot.append(el("span", "hud-slot-key", String(index + 1)), art, name, ready);
       slot.addEventListener("click", () => actions.onSwapWeapon());
       slots.append(slot);
       this.slots.push(slot);
       this.slotNames.push(name);
+      this.slotArts.push(art);
       this.slotCooldowns.push(cooldown);
       this.cooldownPeaks.push(COOLDOWN_PEAK_MIN);
     }
@@ -237,5 +256,23 @@ export class Hud {
     const slot = this.slots[index];
     slot.classList.toggle("active", snapshot.activeWeapon === index);
     slot.classList.toggle("empty", empty);
+    this.setSlotArt(index, empty ? null : (WEAPON_BY_NAME.get(weapon.name) ?? null));
+  }
+
+  /**
+   * Pinta el prop del Arma equipada en la ranura. La captura se pide una sola vez por
+   * Arma: `weaponArtUrl` cachea y aca solo se reapunta el `src` cuando cambia.
+   */
+  private setSlotArt(index: number, id: WeaponId | null): void {
+    const art = this.slotArts[index];
+    const url = id === null ? null : weaponArtUrl(id);
+    const slot = this.slots[index];
+    slot.classList.toggle("has-art", url !== null);
+    if (url === null) {
+      if (!art.hidden) art.hidden = true;
+      return;
+    }
+    if (art.getAttribute("src") !== url) art.setAttribute("src", url);
+    if (art.hidden) art.hidden = false;
   }
 }

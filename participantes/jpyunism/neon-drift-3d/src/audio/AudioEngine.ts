@@ -31,8 +31,10 @@ const DEFAULT_MUSIC_VOLUME = 1;
 export class AudioEngine implements AudioController {
   private context: AudioContext | null = null;
   private music: HTMLAudioElement | null = null;
-  private fading: HTMLAudioElement | null = null;
-  private fadeTimer: number | null = null;
+  /** Toda pista viva: un cross-fade no puede dejar huerfanas sonando debajo. */
+  private readonly active = new Set<HTMLAudioElement>();
+  /** Un timer por pista: antes habia uno solo y el fade-in nuevo cancelaba el fade-out. */
+  private readonly fades = new Map<HTMLAudioElement, number>();
   private trackIndex = 0;
   private volumeLevel: number;
   private mutedFlag: boolean;
@@ -40,6 +42,10 @@ export class AudioEngine implements AudioController {
   private musicEnabledFlag: boolean;
   /** Ultimo tema pedido: se arranca recien cuando el navegador deja sonar. */
   private desiredTrack: string | null = null;
+  /** El navegador todavia no dejo sonar: la pantalla lo avisa en vez de fingir. */
+  private lockedFlag = true;
+  /** Avisa a la interfaz cuando el audio pasa de bloqueado a sonando. */
+  onLockChange: ((locked: boolean) => void) | null = null;
   private lastDamageAt = 0;
   /** Ultimo momento de cada senal nueva, para el gate de repeticion. */
   private lastCue: Record<string, number> = {};
@@ -58,7 +64,7 @@ export class AudioEngine implements AudioController {
 
   setVolume(value: number): void {
     this.volumeLevel = clampLevel(value);
-    if (this.music) this.music.volume = this.audibleMusic ? this.musicGain() : 0;
+    this.applyVolume();
     this.persist();
   }
 
@@ -69,7 +75,7 @@ export class AudioEngine implements AudioController {
 
   setMusicVolume(value: number): void {
     this.musicVolumeLevel = clampLevel(value);
-    if (this.music) this.music.volume = this.audibleMusic ? this.musicGain() : 0;
+    this.applyVolume();
     this.persist();
   }
 
@@ -87,6 +93,27 @@ export class AudioEngine implements AudioController {
       this.crossFadeTo(this.desiredTrack);
     }
     this.persist();
+  }
+
+  /** Pistas vivas: el gate comprueba que nunca hay dos temas sonando a la vez. */
+  get playingTracks(): number {
+    return this.active.size;
+  }
+
+  /** Que pistas siguen vivas, con su volumen: instrumento del gate. */
+  get playingUrls(): string {
+    return [...this.active]
+      .map((element) => (element.src.split("/").pop() ?? "?") + "@" + element.volume.toFixed(2) + (element.paused ? "(p)" : ""))
+      .join(" | ");
+  }
+
+  /** Aplica el nivel a toda pista viva; una que este en pleno fade conserva su rampa. */
+  private applyVolume(): void {
+    const target = this.audibleMusic ? this.musicGain() : 0;
+    for (const element of this.active) {
+      if (this.fades.has(element)) continue;
+      element.volume = target;
+    }
   }
 
   /** Volumen real de la pista de musica: base del motor por los dos niveles. */
@@ -107,7 +134,26 @@ export class AudioEngine implements AudioController {
     return this.mutedFlag;
   }
 
-  /** Los navegadores no dejan sonar antes de un gesto: se llama al primero. */
+  /** Bloqueado por la politica de autoplay: la interfaz lo usa para avisar. */
+  get locked(): boolean {
+    return this.lockedFlag;
+  }
+
+  /** Fuerza el estado de bloqueo: lo usa el gate para probar el aviso sin politica real. */
+  markLocked(locked: boolean): void {
+    this.setLocked(locked);
+  }
+
+  private setLocked(locked: boolean): void {
+    if (this.lockedFlag === locked) return;
+    this.lockedFlag = locked;
+    this.onLockChange?.(locked);
+  }
+
+  /**
+   * Intenta arrancar el audio. Los navegadores no dejan sonar antes de un gesto, asi que
+   * esto se llama al cargar (por si la politica lo permite) y en cada gesto hasta lograrlo.
+   */
   unlock(): void {
     try {
       if (!this.context) {
@@ -115,9 +161,29 @@ export class AudioEngine implements AudioController {
         if (Ctor) this.context = new Ctor();
       }
       if (this.context && this.context.state === "suspended") void this.context.resume();
-      if (!this.music && this.desiredTrack) this.startMusic(false, this.desiredTrack);
+      // El tema pudo crearse y quedar pausado por el bloqueo: se reintenta el play.
+      if (this.music) {
+        if (this.music.paused) void this.playElement(this.music);
+        else this.setLocked(false);
+        return;
+      }
+      if (this.desiredTrack) this.startMusic(false, this.desiredTrack);
     } catch {
       this.context = null;
+    }
+  }
+
+  /** Reproduce una pista y marca el audio como desbloqueado si el navegador lo permite. */
+  private async playElement(element: HTMLAudioElement): Promise<boolean> {
+    try {
+      await element.play();
+      // Recien cuando suena entra al registro: "pista viva" no puede significar "creada".
+      this.active.add(element);
+      this.setLocked(false);
+      return true;
+    } catch {
+      this.active.delete(element);
+      return false;
     }
   }
 
@@ -144,9 +210,12 @@ export class AudioEngine implements AudioController {
       const next = new Audio(url);
       next.loop = true;
       next.volume = 0;
-      void next.play().catch(() => undefined);
-      this.fadeOutCurrent();
+      void this.playElement(next);
       this.music = next;
+      // Todo lo que no sea la pista nueva se apaga y se pausa, sin excepciones.
+      for (const element of [...this.active]) {
+        if (element !== next) this.fadeOut(element);
+      }
       this.fadeIn(next);
     } catch {
       this.music = null;
@@ -159,7 +228,7 @@ export class AudioEngine implements AudioController {
       const element = new Audio(url ?? AUDIO.tracks[this.trackIndex % AUDIO.tracks.length]);
       element.loop = true;
       element.volume = silent || !this.audibleMusic ? 0 : this.musicGain();
-      void element.play().catch(() => undefined);
+      void this.playElement(element);
       this.music = element;
     } catch {
       this.music = null;
@@ -173,14 +242,14 @@ export class AudioEngine implements AudioController {
     });
   }
 
-  private fadeOutCurrent(): void {
-    if (!this.music) return;
-    const previous = this.music;
-    this.fading = previous;
-    this.animateVolume(previous, previous.volume, 0, (done) => {
+  /** Apaga y pausa una pista al terminar su rampa; su timer es propio. */
+  private fadeOut(element: HTMLAudioElement): void {
+    this.animateVolume(element, element.volume, 0, (done) => {
       if (!done) return;
-      previous.pause();
-      if (this.fading === previous) this.fading = null;
+      element.pause();
+      element.currentTime = 0;
+      this.active.delete(element);
+      if (this.music === element) this.music = null;
     });
   }
 
@@ -190,29 +259,31 @@ export class AudioEngine implements AudioController {
     to: number,
     onDone: (completed: boolean) => void,
   ): void {
-    if (this.fadeTimer !== null) window.clearInterval(this.fadeTimer);
+    const existing = this.fades.get(element);
+    if (existing !== undefined) window.clearInterval(existing);
     const steps = Math.max(1, Math.round(AUDIO.crossFade * 30));
     let step = 0;
-    this.fadeTimer = window.setInterval(() => {
+    const timer = window.setInterval(() => {
       step += 1;
       const t = step / steps;
       element.volume = Math.min(1, Math.max(0, from + (to - from) * t));
       if (step < steps) return;
-      if (this.fadeTimer !== null) window.clearInterval(this.fadeTimer);
-      this.fadeTimer = null;
+      window.clearInterval(timer);
+      this.fades.delete(element);
       onDone(true);
     }, 1000 / 30);
+    this.fades.set(element, timer);
   }
 
   silence(): void {
-    if (this.music) {
-      this.music.pause();
-      this.music = null;
+    for (const timer of this.fades.values()) window.clearInterval(timer);
+    this.fades.clear();
+    for (const element of this.active) {
+      element.pause();
+      element.currentTime = 0;
     }
-    if (this.fading) {
-      this.fading.pause();
-      this.fading = null;
-    }
+    this.active.clear();
+    this.music = null;
   }
 
   toggleMute(): boolean {
