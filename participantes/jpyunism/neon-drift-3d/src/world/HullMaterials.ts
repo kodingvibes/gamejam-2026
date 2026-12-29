@@ -161,15 +161,21 @@ function accentMaterial(faction: Faction): THREE.MeshStandardMaterial {
   return material;
 }
 
+/** Los cuatro roles del Contrato de material: que parte del casco es cada malla. */
+export type MaterialRole = "plate" | "trim" | "dark" | "accent";
+
 /**
- * Que parte del pack es cada material, por nombre. Kenney usa metal, metalDark, dark y
- * metalRed; el metalRed es la franja que lleva el color de la faccion.
+ * Que parte es cada material, por nombre. Kenney usa metal, metalDark, dark y metalRed;
+ * el metalRed es la franja que lleva el color de la faccion. El arte propio usa el
+ * vocabulario del Contrato de material: plate, trim, dark y accent (ADR 0022). Un material
+ * que no cae en ninguno se dibuja como chapa, asi que el export lo valida antes de que
+ * este codigo lo vea.
  */
-function roleOf(material: THREE.Material): "plate" | "trim" | "dark" | "accent" {
+export function materialRole(material: THREE.Material): MaterialRole {
   const name = (material.name || "").toLowerCase();
-  if (name.includes("red")) return "accent";
+  if (name.includes("accent") || name.includes("red")) return "accent";
   if (name === "dark" || name.includes("glass") || name.includes("black")) return "dark";
-  if (name.includes("dark")) return "trim";
+  if (name.includes("dark") || name.includes("trim")) return "trim";
   return "plate";
 }
 
@@ -231,7 +237,7 @@ export function prepareActorModel(root: THREE.Object3D, faction: Faction): Prepa
     const current = child.material;
     const sources = Array.isArray(current) ? current : [current];
     const swapped = sources.map((material) => {
-      const role = roleOf(material);
+      const role = materialRole(material);
       if (!replaced.includes(material)) replaced.push(material);
       if (role === "accent") {
         child.userData.accent = true;

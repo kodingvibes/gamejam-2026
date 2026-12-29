@@ -260,13 +260,14 @@ export class Hud {
   }
 
   /**
-   * Pinta el prop del Arma equipada en la ranura. La captura se pide una sola vez por
-   * Arma: `weaponArtUrl` cachea y aca solo se reapunta el `src` cuando cambia.
+   * Pinta el icono del Arma equipada en la ranura. El data URL se compone una sola vez por
+   * Arma: `weaponArtUrl` lo guarda y aca solo se reapunta el `src` cuando cambia.
    */
   private setSlotArt(index: number, id: WeaponId | null): void {
     const art = this.slotArts[index];
     const url = id === null ? null : weaponArtUrl(id);
     const slot = this.slots[index];
+
     slot.classList.toggle("has-art", url !== null);
     if (url === null) {
       if (!art.hidden) art.hidden = true;

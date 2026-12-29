@@ -7,6 +7,12 @@ export interface NormalizeOptions {
    * y el juego asume +Z (las entidades usan atan2(dx, dz)), asi que llegan con Math.PI.
    */
   yaw?: number;
+  /**
+   * Donde queda el origen. `ground` apoya la base en Y=0, que es lo que necesita un actor
+   * sobre la Arena. `center` deja el centro geometrico en el origen, que es lo que necesita
+   * un Prop de Arma: lo cuelga un Pedestal o lo encuadra una camara, nunca lo posa.
+   */
+  anchor?: "ground" | "center";
 }
 
 /**
@@ -19,7 +25,7 @@ export async function loadNormalizedModel(
   url: string,
   targetSize: number,
   options: NormalizeOptions = {},
-): Promise<THREE.Object3D | null> {
+): Promise<THREE.Group | null> {
   const loader = new GLTFLoader();
   try {
     const gltf = await loader.loadAsync(url);
@@ -35,7 +41,9 @@ export async function loadNormalizedModel(
     const scaledBox = new THREE.Box3().setFromObject(model);
     const center = scaledBox.getCenter(new THREE.Vector3());
     model.position.sub(center);
-    model.position.y += scaledBox.getSize(new THREE.Vector3()).y / 2;
+    if ((options.anchor ?? "ground") === "ground") {
+      model.position.y += scaledBox.getSize(new THREE.Vector3()).y / 2;
+    }
 
     model.traverse((child) => {
       if (child instanceof THREE.Mesh) {

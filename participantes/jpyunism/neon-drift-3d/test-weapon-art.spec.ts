@@ -2,11 +2,12 @@ import { expect, test } from "@playwright/test";
 import { readState, startRun } from "./test-helpers";
 
 /*
- * Arte de las Armas capturado (ADR 0021): el HUD y las cartas del Level-up muestran el
- * prop procedural de cada Arma como PNG, no como un dibujo aparte. Lo que se exige aca es
- * el contrato visible: una `<img>` por ranura con un `data:image/png` ya decodificado, y
- * una carta de Evolucion con el prop del Arma que evoluciona. Sin renderer la captura es
- * null a proposito y el slot se queda con el nombre: eso es degradar, no romper.
+ * Arte de las Armas (ADR 0021 y ADR 0022): el HUD y las cartas del Level-up muestran el
+ * prop de cada Arma como PNG, no como un dibujo aparte. Lo que se exige aca es el contrato
+ * visible: una `<img>` por ranura con un `data:image/png` ya decodificado, y una carta de
+ * Evolucion con el prop del Arma que evoluciona. El icono sale del PNG de Blender
+ * compuesto sobre el fondo del juego; sin icono el slot se queda con el nombre: eso es
+ * degradar, no romper.
  */
 
 /** La captura renderiza una vez por Arma y el primer frame puede tardar: se espera. */
@@ -39,6 +40,7 @@ test("las ranuras del HUD y las cartas de Evolucion muestran el prop del Arma", 
         src: image.src.slice(0, 22),
         width: image.naturalWidth,
         height: image.naturalHeight,
+
       };
     };
     return { first: read(0), second: read(1) };
@@ -53,6 +55,11 @@ test("las ranuras del HUD y las cartas de Evolucion muestran el prop del Arma", 
   // La segunda ranura del Loadout tiene su propio Arma y su propio PNG.
   expect(slotArt.second?.hidden).toBe(false);
   expect(slotArt.second?.src).toBe("data:image/png;base64,");
+
+  // Los dos iconos son la composicion de 256 px del PNG de Blender. Cuando la captura era
+  // runtime median 128: el tamano delata de donde salio el icono sin leer el codigo.
+  expect(slotArt.first!.width).toBe(256);
+  expect(slotArt.second?.width).toBe(256);
 
   // Evolucion de Arma: desde el nivel de las Evoluciones, la ultima carta es una.
   await page.evaluate(() => {
@@ -101,10 +108,10 @@ test("las ranuras del HUD y las cartas de Evolucion muestran el prop del Arma", 
 });
 
 /**
- * Degradacion: sin captura el slot no puede romperse. Se borra el arte del catalogo en el
- * DOM y se comprueba que el HUD sigue publicando el nombre del Arma como siempre.
+ * Degradacion: sin icono el slot no puede romperse. Se oculta el arte en el DOM y se
+ * comprueba que la ranura sigue publicando el nombre del Arma como siempre.
  */
-test("sin captura la ranura sigue mostrando el nombre del Arma", async ({ page }) => {
+test("sin icono la ranura sigue mostrando el nombre del Arma", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push("pageerror: " + String(error)));
 

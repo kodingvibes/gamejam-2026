@@ -22,6 +22,7 @@ El original 2D vive en `../` (Phaser 4) y no se toca: este proyecto es hermano, 
 - **Audio** del original más efectos sintetizados —once señales de combate— con silencio persistente.
 - **Controles táctiles** con dos sticks flotantes, disparo y **Pausa**, más una capa que pide el teléfono en horizontal y fullscreen al primer toque.
 - **Arte realista**: un **Modelo** del pack CC0 por actor, materiales PBR, IBL, sombras y bloom.
+- **Arte de Armas propio**: las cinco **Armas** modeladas en Blender, con el GLB del **Pedestal** y el icono del **HUD** salidos del mismo `.blend` en cada una ([ADR 0022](./docs/adr/0022-arte-de-armas-en-blender.md)).
 - **Ayudas de control**: **Reticula** con **Iman**, **Auto-fire**, **Esquiva** y aviso de **Amenaza** fuera de cuadro, todo apagable en Ajustes.
 - **Onboarding**: tres **Objetivos** que se tildan solos en la primera **Run** y chips de teclas en las tres primeras.
 
@@ -96,6 +97,12 @@ El área de juego se mide con el viewport de maquetado (`documentElement.clientW
 ## Arte y render
 
 La nave del **Jugador** y los tres **Enemigos** usan un **Modelo** GLB distinto cada uno, del Kenney Space Kit (CC0) en `public/models/kenney/` con su licencia al lado ([ADR 0011](./docs/adr/0011-arte-de-actores-glb-cc0.md)). El kit es low-poly y estilizado; el realismo lo ponen los materiales: casco metálico con normal map de paneles generado por canvas, trim más rugoso y cabina oscura, más un **Acento de facción** emisivo —cian, magenta, ámbar y violeta— para que en cenital se distinga quién es quién. Cada **Enemigo** clona el modelo y su acento, así el flash de un golpe no enciende a los demás.
+
+Los **Props de Arma** ya no son primitivas armadas en código: cada uno tiene su `.blend` en `art/blender/` y `npm run art:export -- <arma>` emite en una sola corrida el GLB, el icono del **HUD** y la fila del manifiesto con los hashes de los tres ([ADR 0022](./docs/adr/0022-arte-de-armas-en-blender.md)).
+
+El **Menú** dibuja ese GLB vivo sobre el **Pedestal** —lo gira, lo escala por foco y lo enciende— y el **HUD** consume la **Captura** ya compuesta: el render de Blender llega con fondo transparente y el canvas le pone el mismo fondo y el mismo halo de color que a las capturas de siempre, así los cinco iconos se leen igual aunque no todos vengan del mismo lado. El color del acento no viaja en el binario: sale de `WEAPONS[].color` y lo inyecta el juego al cargar el modelo.
+
+Las cinco **Armas** tienen su `.blend`, así que el **HUD** ya no captura nada en runtime: el icono es siempre el PNG de Blender compuesto sobre el fondo del juego. Falta un archivo del arte, o está roto, y esa **Arma** vuelve al prop procedural y al nombre en la ranura: el juego nunca depende de que el arte haya cargado.
 
 Todo frame pasa por la **Capa de render** ([ADR 0012](./docs/adr/0012-capa-de-render-ibl-sombras-bloom.md)): IBL desde un HDRI CC0 de Poly Haven (`neon_photostudio`, crédito en `public/assets/env/CREDITS.md`), sombra de la luz clave, tone mapping ACES y bloom calibrado para que florezcan los emisivos y no el piso. El fondo sigue siendo el color plano de la **Arena**. Sin GPU (headless, CI, máquinas viejas) la capa se apaga sola y el juego dibuja directo: más feo, pero jugable.
 

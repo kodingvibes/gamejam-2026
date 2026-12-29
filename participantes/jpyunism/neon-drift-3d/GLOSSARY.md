@@ -172,6 +172,21 @@ _Avoid_: tests, CI, suite
 El GLB que dibuja un actor —nave del **Jugador** o de un **Enemigo**— normalizado a la escala métrica y con la proa hacia +Z. Sale del Kenney Space Kit (CC0) y vive en `public/models/kenney/`.
 _Avoid_: mesh, sprite, prefab
 
+**Prop de Arma**:
+
+La pieza 3D que representa un **Arma** fuera del combate: gira sobre su **Pedestal** y es la que se captura para el **HUD**. Cañón hacia +X, origen en el centro y un metro de largo.
+_Avoid_: modelo de arma, arma 3D, mesh
+
+**Captura**:
+
+El PNG de un **Prop de Arma** que el **HUD** y las cartas del **Level-up** muestran en lugar de un contexto 3D por ranura. Se produce junto al GLB, desde el mismo `.blend`, para que su silueta no pueda divergir de la del **Pedestal**.
+_Avoid_: ícono, sprite, thumbnail
+
+**Contrato de material**:
+
+Los cuatro roles que el juego reconoce por el nombre del material de un modelo: chapa, trim, pieza oscura y acento emisivo. Un material que no cae en ninguno se dibuja como chapa, así que el contrato se valida al exportar y no al mirar.
+_Avoid_: slots, paleta, UV set
+
 **Acento de facción**:
 
 La franja emisiva que distingue a cada bando en cámara cenital: cian el **Jugador**, magenta el **Chaser**, ámbar el **Shooter**, violeta el **Tank**. Se copia por instancia para que el flash de un golpe no encienda a los demás.

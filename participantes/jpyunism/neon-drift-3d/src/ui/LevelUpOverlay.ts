@@ -1,6 +1,6 @@
 import "./ui.css";
 import "./hud-art.css";
-import { EVOLUTIONS, WEAPON_ART } from "../core/Constants";
+import { EVOLUTIONS } from "../core/Constants";
 import type { PowerUpId, WeaponId } from "../core/Constants";
 import type { PowerUpOffer } from "../systems/LevelUp";
 import { weaponArtUrl } from "../world/WeaponArt";
@@ -121,7 +121,7 @@ export class LevelUpOverlay {
   private setCardArt(index: number, weapon: WeaponId | null): void {
     const art = this.arts[index];
     const card = this.cards[index];
-    const url = weapon === null ? null : weaponArtUrl(weapon, WEAPON_ART.cardSize);
+    const url = weapon === null ? null : weaponArtUrl(weapon);
     card.classList.toggle("has-art", url !== null);
     if (url === null) {
       if (!art.hidden) art.hidden = true;

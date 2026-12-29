@@ -10,6 +10,7 @@ import * as THREE from "three";
 import { COLORS, DEFAULT_LOADOUT, WEAPONS, WEAPON_ORDER } from "../core/Constants";
 import type { WeaponId } from "../core/Constants";
 import { createWeaponProp, disposeWeaponProp } from "../world/WeaponProps";
+import { hasWeaponModel } from "../world/WeaponModels";
 import { createWeapon } from "../systems/Arsenal";
 import type { AttackSink, ProjectileSpec, Weapon } from "../weapons/Weapon";
 
@@ -540,6 +541,26 @@ export class MenuScene {
   }
 
   /** Las Armas equipadas se montan en los anclajes de la nave. */
+  /**
+   * El arte de las Armas llega en el arranque, cuando la Armeria ya esta armada: se cambia
+   * el prop de cada Pedestal cuyo Arma tenga GLB y se rehacen los anclajes de la nave.
+   * El prop vive dentro del mismo Group, asi posicion, escala y giro del Pedestal no se
+   * tocan. Las que no tienen GLB conservan su procedural, que nunca se saco.
+   */
+  adoptWeaponModels(): void {
+    for (const pedestal of this.pedestals.values()) {
+      if (!hasWeaponModel(pedestal.id)) continue;
+      const art = createWeaponProp(pedestal.id);
+      while (pedestal.prop.children.length > 0) {
+        const child = pedestal.prop.children[0];
+        pedestal.prop.remove(child);
+        disposeWeaponProp(child);
+      }
+      pedestal.prop.add(art);
+    }
+    this.refreshShipMounts();
+  }
+
   private refreshShipMounts(): void {
     while (this.shipSlot.children.length > 0) {
       const child = this.shipSlot.children[0];

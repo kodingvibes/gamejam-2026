@@ -68,7 +68,7 @@ import type { RunSummary } from "../ui/GameOverOverlay";
 import { LevelUpOverlay } from "../ui/LevelUpOverlay";
 import { MenuOverlay } from "../ui/MenuOverlay";
 import { MenuScene } from "../ui/MenuScene";
-import { initWeaponArt } from "../world/WeaponArt";
+import { loadWeaponIcons } from "../world/WeaponArt";
 import { PauseOverlay } from "../ui/PauseOverlay";
 import { KeyHints } from "../ui/KeyHints";
 import { ThreatArrows } from "../ui/ThreatArrows";
@@ -81,6 +81,7 @@ import { Arena } from "../world/Arena";
 import { CameraRig } from "../world/CameraRig";
 import { PillarField } from "../world/Pillars";
 import { cloneActorModel, loadActorModels, type ActorModels } from "../world/Models";
+import { loadWeaponModels } from "../world/WeaponModels";
 import { configureRenderer, createRenderLayer, type RenderLayer } from "../world/Environment";
 import { Reticle } from "../world/Reticle";
 
@@ -358,8 +359,6 @@ export class Game {
     configureRenderer(this.renderer);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setClearColor(COLORS.background, 1);
-    // El arte de las Armas se captura desde el mismo renderer: una vez por Arma (ADR 0021).
-    initWeaponArt(this.renderer);
     container.appendChild(this.renderer.domElement);
 
     this.scene.background = new THREE.Color(COLORS.background);
@@ -463,6 +462,11 @@ export class Game {
     this.player.attachModel(cloneActorModel(this.models.player));
     // La nave de la Armeria es la misma del Run: el jugador se ve antes de jugar.
     this.menuScene.setShipModel(cloneActorModel(this.models.player));
+    // Arte de las Armas (ADR 0022): el GLB y el icono salen del mismo .blend, y el
+    // manifiesto es lo que dice cuales existen. Las que no esten siguen procedurales.
+    await loadWeaponModels();
+    await loadWeaponIcons();
+    this.menuScene.adoptWeaponModels();
   }
 
   /** Capa tactil: sticks de marcha y apuntado, disparo, cambio de Arma y Pausa. */

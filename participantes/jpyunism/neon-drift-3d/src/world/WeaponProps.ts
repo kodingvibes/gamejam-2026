@@ -1,40 +1,26 @@
 /**
- * Props procedurales de las cinco Armas (ADR 0021).
+ * Props de las cinco Armas: el GLB de Blender si existe, si no el procedural (ADR 0021 y
+ * ADR 0022).
  *
  * Un prop es un Group con la forma del Arma en espacio local: el canon mira
  * hacia +X y el origen queda en el centro del arma, asi que el consumidor lo
- * escala, lo gira y lo cuelga donde quiera. Cada Arma lleva el color de
- * WEAPONS[id].color en el material emisivo, el mismo con el que viaja su
- * Proyectil, para que el jugador la reconozca sin leer el nombre.
+ * escala, lo gira y lo cuelga donde quiera. Las dos fuentes respetan esa convencion: es
+ * lo que permite reemplazar una por la otra sin tocar Pedestales ni anclajes. Cada Arma
+ * lleva el color de WEAPONS[id].color en el material emisivo, el mismo con el que viaja
+ * su Proyectil, para que el jugador la reconozca sin leer el nombre.
  */
 import * as THREE from "three";
-import { WEAPONS } from "../core/Constants";
 import type { WeaponId } from "../core/Constants";
+import { createWeaponMaterials, createWeaponModel } from "./WeaponModels";
 
 /** Largo de referencia del prop: 1 metro, para que la escala sea predecible. */
 export const WEAPON_PROP_LENGTH = 1;
 
-/** Casco oscuro compartido: el emisivo es el unico que cambia por Arma. */
-function hullMaterial(): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({
-    color: 0x36495e,
-    emissive: new THREE.Color(0x0b1520),
-    emissiveIntensity: 1,
-    metalness: 0.45,
-    roughness: 0.45,
-  });
-}
-
-/** Acento emisivo del Arma: su color de catalogo, con un halo suave. */
-function accentMaterial(id: WeaponId): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({
-    color: 0x0d1620,
-    emissive: new THREE.Color(WEAPONS[id].color),
-    emissiveIntensity: 2.4,
-    metalness: 0.2,
-    roughness: 0.5,
-  });
-}
+/**
+ * Prop de un Arma: el GLB de Blender si esta cargado, el procedural si no. El respaldo
+ * no es ceremonia: es lo que mantiene la Armeria en pie cuando falta el arte (ADR 0022,
+ * misma resiliencia que el Modelo de un actor).
+ */
 
 function box(
   width: number,
@@ -60,10 +46,17 @@ function muzzle(radius: number, material: THREE.Material, x: number): THREE.Mesh
 
 /** Construye el prop de un Arma. Devuelve un Group listo para colgar. */
 export function createWeaponProp(id: WeaponId): THREE.Group {
+  const loaded = createWeaponModel(id);
+  if (loaded !== null) return loaded;
+
   const group = new THREE.Group();
   group.name = "weapon-prop:" + id;
-  const hull = hullMaterial();
-  const accent = accentMaterial(id);
+  // El procedural solo usa chapa y acento: `trim` y `dark` son del prop modelado y aca
+  // no se usan, asi que se liberan. `disposeWeaponProp` solo ve lo que entro al grupo.
+  const materials = createWeaponMaterials(id);
+  const { hull, accent } = materials;
+  materials.trim.dispose();
+  materials.dark.dispose();
 
   switch (id) {
     case "plasma": {
@@ -129,10 +122,15 @@ function assertNever(id: never): never {
   throw new Error(`Arma sin prop: ${String(id)}`);
 }
 
-/** Libera geometrias y materiales del prop. Los materiales son propios, no compartidos. */
+/**
+ * Libera geometrias y materiales del prop. El prop procedural es dueno de los suyos; el
+ * que viene de un GLB los comparte entre clones, asi que se saltea (misma marca que usan
+ * los Modelos de los actores).
+ */
 export function disposeWeaponProp(prop: THREE.Object3D): void {
   prop.traverse((node) => {
     if (!(node instanceof THREE.Mesh)) return;
+    if (node.userData.sharedArt === true) return;
     node.geometry.dispose();
     const material = node.material;
     if (Array.isArray(material)) material.forEach((entry) => entry.dispose());

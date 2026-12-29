@@ -1,0 +1,94 @@
+{
+  "armas": {
+    "electric": {
+      "blend": "art/blender/electric.blend",
+      "blendSha256": "fd5bae994a5a434982587e9be52b10d125b22d4e5f7c37b01f44cdc49980dcd2",
+      "blender": "5.3.1",
+      "color": "#9d7bff",
+      "glb": "public/models/armas/electric.glb",
+      "glbSha256": "93a40f424f9a37fa0c9e00928d1511a311ab2ee2f03eb062f9f6275fc41a99a6",
+      "icon": 256,
+      "largo": 1.0,
+      "materiales": [
+        "accent",
+        "dark",
+        "plate",
+        "trim"
+      ],
+      "png": "public/models/armas/electric.png",
+      "pngSha256": "9fec6f4cf05b168690ba583ef39d9dbc1e8133555cceeb8e7993df969d90bd79"
+    },
+    "flame": {
+      "blend": "art/blender/flame.blend",
+      "blendSha256": "cc2bb3e317d211940a2cb7627543baf8c367bd7e59a0a09c391b14c749528626",
+      "blender": "5.3.1",
+      "color": "#ff8a3d",
+      "glb": "public/models/armas/flame.glb",
+      "glbSha256": "7665b1fd86ed647764f91e4c587f18a61d73ecf5df6c091ac3beae48f5a54f74",
+      "icon": 256,
+      "largo": 1.0,
+      "materiales": [
+        "accent",
+        "dark",
+        "plate",
+        "trim"
+      ],
+      "png": "public/models/armas/flame.png",
+      "pngSha256": "56ff79ffb0c77a1fe42ef952d174354c78e9e7003a17d7525bd846844c760ce0"
+    },
+    "grenade": {
+      "blend": "art/blender/grenade.blend",
+      "blendSha256": "e87f4eb787333c0105b2f09fb1ebf82dfb08f974a51c3589ce2da6a45f5a5af3",
+      "blender": "5.3.1",
+      "color": "#ff3ec8",
+      "glb": "public/models/armas/grenade.glb",
+      "glbSha256": "cca58d15ea7e9dcc1c9575f4a91c8990a77d8186d601491db7a4c1b5f9db1608",
+      "icon": 256,
+      "largo": 1.0,
+      "materiales": [
+        "accent",
+        "dark",
+        "plate",
+        "trim"
+      ],
+      "png": "public/models/armas/grenade.png",
+      "pngSha256": "0ab71e091f3c036cee4a49e58c55c61b101fdbc19ae1de4718f679df6391a1c4"
+    },
+    "plasma": {
+      "blend": "art/blender/plasma.blend",
+      "blendSha256": "c2966e93ddd6c6362670476e7ac6b49fe3c7bab354bd2b502f51658d285531ab",
+      "blender": "5.3.1",
+      "color": "#40e0ff",
+      "glb": "public/models/armas/plasma.glb",
+      "glbSha256": "80c239c4f8c7ae2c527bb3ef7356cf816cdc045b6c4b33c13d923f93fed14fa3",
+      "icon": 256,
+      "largo": 1.0,
+      "materiales": [
+        "accent",
+        "dark",
+        "plate",
+        "trim"
+      ],
+      "png": "public/models/armas/plasma.png",
+      "pngSha256": "69c67d4d2d14d536411ef03a774c2b4ff33bbca0773f4b812e9673796341456c"
+    },
+    "pulse": {
+      "blend": "art/blender/pulse.blend",
+      "blendSha256": "1c61356ce170cf4c366ec3a09ee095fc14d4e1905b8cd47476f50e3645a9660a",
+      "blender": "5.3.1",
+      "color": "#a9f7ff",
+      "glb": "public/models/armas/pulse.glb",
+      "glbSha256": "d2a43bc7fc2ac0ba15a9701431fcb1ec88ed506585626ace040fcb97c592a17e",
+      "icon": 256,
+      "largo": 1.0,
+      "materiales": [
+        "accent",
+        "dark",
+        "plate",
+        "trim"
+      ],
+      "png": "public/models/armas/pulse.png",
+      "pngSha256": "bb10c8cd62e100ab73ac1202c5b4fedc2151fbe45b38d780d5b27df40245e834"
+    }
+  }
+}

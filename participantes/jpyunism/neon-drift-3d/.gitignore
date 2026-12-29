@@ -4,3 +4,5 @@ test-results/
 playwright-report/
 .playwright-browsers/
 .DS_Store
+# Blender deja una copia de seguridad del .blend que no se versiona.
+*.blend1
