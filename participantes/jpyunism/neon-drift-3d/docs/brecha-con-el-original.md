@@ -67,7 +67,7 @@ El orden es impacto en lo que se siente, ajustado por costo: primero lo barato q
 
 | # | Falta | Neon Drift | Port hoy | Evidencia | Tam | Cómo se verifica |
 |---|---|---|---|---|---|---|
-| 18 | Overlay de rotación y fullscreen móvil | En portrait una capa tapa la pantalla con el mensaje; el primer toque pide fullscreen y el fallo es silencioso | No existe: 0 coincidencias de `orientation`/`portrait`/`fullscreen` | `src/systems/MobileBootstrap.ts:18-55`, `src/systems/RotateOverlay.ts:30-89` · `index.html`, `src/ui/ui.css` | S | Con viewport 390×844 y dedo, la capa de rotación aparece y el bucle está congelado |
+| 18 | Fullscreen móvil | El primer toque táctil pide fullscreen y bloqueo en horizontal; el fallo es silencioso | Cubierto, y el aviso de rotación se retiró a propósito: vertical se juega (ADR 0024) | `src/systems/MobileBootstrap.ts:18-55` · `index.html` | S | Con viewport 390×844 y dedo, el Run arranca y el HUD no se solapa (`test-touch.spec.ts`) |
 | 19 | Récords persistidos y visibles | `{bestWave, bestTimeSec, runsPlayed}` en `neon-drift:meta`, en el pie del **Menú** y en el **Game Over** | La meta guarda solo monedas y niveles | `src/store/MetaProgress.ts:3-20`, `src/scenes/MenuScene.ts:636` · `src/store/MetaProgress.ts:19-30` | S | Al morir el récord sube y el pie del **Menú** lo muestra después de recargar |
 | 20 | DPS en las tarjetas del **Menú** | Cada tarjeta muestra el DPS derivado de las constantes: 100, 111, 48, 73 y 48 | Muestra `DMG` y `CD` por separado | `src/weapons/Weapon.ts:45-68`, `src/scenes/MenuScene.ts:28-90` · `src/ui/MenuOverlay.ts:58-65` | S | Las cinco tarjetas muestran el DPS de la fórmula y cambian si cambia la constante |
 
