@@ -264,6 +264,87 @@
   .menu-actionbar { gap: 10px; min-height: 0; padding: 8px 10px; }
 }
 
+/* --- vertical: el diorama arriba y el panel como hoja abajo --- */
+@media (max-aspect-ratio: 1/1) {
+  .overlay.overlay--menu .menu-shell {
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+    gap: 6px;
+    padding: 10px;
+  }
+  /* La marca se centra: en vertical es el unico texto que comparte franja con el diorama. */
+  .menu-brand { text-align: center; }
+  .menu-title { font-size: clamp(22px, 6.4vw, 30px); }
+  .menu-subtitle { margin-top: 4px; }
+
+  /* El panel se queda con el tercio de abajo: mas denso y con las cifras en columnas. */
+  .menu-panel {
+    max-height: 32vh;
+    gap: 6px;
+    padding: 10px 12px;
+  }
+  .menu-weapon { font-size: 20px; letter-spacing: 0.1em; }
+  .menu-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 10px; }
+  .menu-stat { min-width: 0; }
+  .menu-stat-top { gap: 4px; font-size: 8px; letter-spacing: 0.12em; }
+  .menu-lock { padding: 6px 8px; font-size: 8px; }
+  .menu-slots { gap: 6px; }
+  .menu-slot { padding: 6px 8px; }
+  .menu-equip { padding: 8px 10px; }
+
+  /* La barra de acciones se apila: monedas arriba y los botones en dos filas, sin recortes. */
+  .menu-actionbar { flex-direction: column; align-items: stretch; gap: 6px; padding: 8px 10px; }
+  .menu-spacer { display: none; }
+  .menu-actions { flex-wrap: wrap; gap: 6px; }
+  .menu-actions .nd-button--primary { flex: 1 1 100%; }
+
+  /* Cinco etiquetas de 60-130 px no entran cada 68 px de arco: la del Pedestal enfocado
+     queda visible y las demas siguen en el DOM, para lectores de pantalla. */
+  .menu-hotspot:not(.is-focused) .menu-hotspot-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  /* La ficha se cuelga debajo del anillo y se centra en el Pedestal; los dos extremos
+     se pegan al borde para no salirse de 360 px. */
+  .menu-hotspot.is-focused .menu-hotspot-label {
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    width: max-content;
+    transform: translate(-50%, 16px);
+    white-space: nowrap;
+    text-align: center;
+  }
+  .menu-hotspot:first-child.is-focused .menu-hotspot-label {
+    left: 0;
+    transform: translate(0, 16px);
+  }
+  .menu-hotspot:last-child.is-focused .menu-hotspot-label {
+    left: auto;
+    right: 0;
+    transform: translate(0, 16px);
+  }
+  .menu-hotspot.is-focused {
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1px rgba(57, 230, 255, 0.5), 0 0 22px rgba(57, 230, 255, 0.22);
+  }
+}
+/* En un telefono corto el panel sube y la ficha no entra debajo del anillo: va arriba. */
+@media (max-aspect-ratio: 1/1) and (max-height: 700px) {
+  .menu-hotspot.is-focused .menu-hotspot-label {
+    top: auto;
+    bottom: 100%;
+    transform: translate(-50%, -6px);
+  }
+  .menu-hotspot:first-child.is-focused .menu-hotspot-label,
+  .menu-hotspot:last-child.is-focused .menu-hotspot-label {
+    transform: translate(0, -6px);
+  }
+}
+
 @media (max-height: 520px) {
   .menu-demo, .menu-blurb { display: none; }
 }

@@ -25,6 +25,50 @@ const BURST_SHOTS = 6;
 /** Cian del anillo de los Pedestales: el mismo de la reticula y del HUD. */
 const NEON_CYAN = 0x39e6ff;
 
+/** Encuadre vertical (aspect < 1): el diorama arriba y el panel de DOM abajo. */
+const VERTICAL = {
+  /** Fraccion del ancho que usa el diorama: el arco entero, con un margen fino. */
+  usable: 0.96,
+  /** Altura de la camara: casi a la altura de los props, para no gastar el encuadre en piso. */
+  cameraY: 2.6,
+  /** Altura del diorama que se centra en la franja libre. */
+  focusY: 1,
+  /** Alto de la marca, en pixeles: la franja libre empieza debajo. */
+  brandReserve: 53,
+  /** Alto que el panel y la barra de acciones se quedan abajo, en pixeles. */
+  uiReserve: 350,
+  /** Limites de la fraccion del alto donde puede caer el centro del diorama. */
+  aimMin: 0.2,
+  aimMax: 0.38,
+  /** Tope del radio de un ancla, en fraccion del ancho que le toca a cada Pedestal. */
+  anchorRatio: 0.42,
+  /** Piso: cuanto se agranda y cuanto se corre para que su borde no corte el encuadre. */
+  gridScale: 2,
+  gridShift: -5,
+  /** El piso se apaga en vertical: las lineas largas se comen el diorama. */
+  gridOpacity: 0.1,
+};
+
+/**
+ * Donde cae el centro del diorama en vertical, como fraccion del alto: la mitad de la
+ * franja que deja libre el panel. En un telefono corto la franja se angosta y el
+ * diorama tiene que subir, o el panel se lo come.
+ */
+function verticalAim(height: number): number {
+  const free = height - VERTICAL.uiReserve - VERTICAL.brandReserve;
+  const aim = (VERTICAL.brandReserve + free / 2) / height;
+  return Math.min(VERTICAL.aimMax, Math.max(VERTICAL.aimMin, aim));
+}
+
+/** Radio minimo de un ancla en pixeles de CSS: debajo de eso el hotspot no se acierta. */
+const ANCHOR_MIN_RADIUS = 46;
+
+/** Densidad de la niebla y distancia a la que se calibro: en vertical se abre para compensar. */
+const FOG_DENSITY = 0.055;
+/** Opacidad del piso en escritorio. */
+const GRID_OPACITY = 0.18;
+const FOG_REFERENCE = 12;
+
 /** Donde cae un Pedestal en la pantalla: el overlay lo usa para ubicar su hotspot. */
 export interface PedestalAnchor {
   id: WeaponId;
@@ -72,6 +116,8 @@ export class MenuScene {
   private readonly cluster = new THREE.Group();
   /** Solo los Pedestales: el carrusel angosto desliza el arco, no la nave. */
   private readonly arc = new THREE.Group();
+  /** Piso: en vertical se agranda para que su borde no aparezca como una linea cortada. */
+  private grid: THREE.GridHelper | null = null;
   private readonly pedestals = new Map<WeaponId, Pedestal>();
   private readonly drones: Drone[] = [];
   private readonly flying: Flying[] = [];
@@ -95,6 +141,10 @@ export class MenuScene {
   private usable = 0.7;
   /** En pantalla angosta el arco se corre para dejar el Pedestal enfocado al centro. */
   private narrow = false;
+  /** En vertical el panel es una hoja abajo: el diorama se encuadra en la franja de arriba. */
+  private vertical = false;
+  /** El carrusel solo corre cuando hay ancho para deslizar el arco; en vertical no. */
+  private carousel = false;
   private ready = false;
 
   /** SFX del disparo de la demo: lo pone Game, que es el dueno del Audio. */
@@ -102,7 +152,7 @@ export class MenuScene {
 
   constructor() {
     this.scene.background = new THREE.Color(COLORS.background);
-    this.scene.fog = new THREE.FogExp2(COLORS.background, 0.055);
+    this.scene.fog = new THREE.FogExp2(COLORS.background, FOG_DENSITY);
     this.camera.position.set(0, 2.4, 7.6);
     this.camera.lookAt(0, 0.9, 0.1);
 
@@ -122,7 +172,9 @@ export class MenuScene {
     this.scene.add(warm);
 
     this.scene.add(this.starfield());
-    this.scene.add(this.floor());
+    const grid = this.floor();
+    this.grid = grid;
+    this.scene.add(grid);
     this.scene.add(this.cluster);
     this.cluster.add(this.arc);
 
@@ -235,7 +287,7 @@ export class MenuScene {
     if (this.focused === id) return;
     this.focused = id;
     for (const pedestal of this.pedestals.values()) this.paint(pedestal);
-    if (this.narrow && this.ready) this.arc.position.x = -this.focusedLocalX();
+    if (this.carousel && this.ready) this.arc.position.x = -this.focusedLocalX();
   }
 
   /** Rafaga corta contra los drones, con el Arma real. */
@@ -295,12 +347,18 @@ export class MenuScene {
    * Con panel (escritorio) se usa el 70% del ancho y el cluster se corre a la
    * izquierda; sin panel (pantalla angosta) usa todo el ancho y la camara se aleja
    * lo suficiente para que los cinco Pedestales entren juntos.
+   *
+   * En vertical el panel se queda con el tercio de abajo: la nave y el arco entero
+   * se encuadran en la franja de arriba, asi que el carrusel se apaga —deslizar el
+   * arco lo recortaria por los lados— y la camara baja a la altura de los props.
    */
   resize(width: number, height: number): void {
     if (width <= 0 || height <= 0) return;
     const aspect = width / height;
+    this.vertical = aspect < 1;
     this.narrow = aspect < 1.25 || width < 900;
-    this.usable = this.narrow ? 0.94 : 0.7;
+    this.carousel = this.narrow && !this.vertical;
+    this.usable = this.vertical ? VERTICAL.usable : this.narrow ? 0.94 : 0.7;
     this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();
 
@@ -310,18 +368,62 @@ export class MenuScene {
     const visibleWidth = spanX / this.usable;
     // La camara se corre al centro de la franja que el panel no tapa; el diorama queda en 0.
     const shift = ((1 - this.usable) / 2) * visibleWidth;
-    // En angosto la hoja del panel se queda con el tercio de abajo: la camara mira mas
-    // abajo para que el arco viva en la franja de arriba en vez de detras del panel.
-    const visibleHeight = 2 * distance * Math.tan(fovY / 2);
-    const targetY = this.narrow ? 0.5 - 0.12 * visibleHeight : 0.45;
-    const cameraY = this.narrow ? Math.max(2.2, distance * 0.32) : Math.max(3.4, distance * 0.42);
-    this.camera.position.set(shift, cameraY, distance);
-    this.camera.lookAt(shift, targetY, 0);
+    if (this.vertical) {
+      this.frameVertical(fovY, distance, shift, verticalAim(height));
+    } else {
+      // En angosto la hoja del panel se queda con el tercio de abajo: la camara mira mas
+      // abajo para que el arco viva en la franja de arriba en vez de detras del panel.
+      const visibleHeight = 2 * distance * Math.tan(fovY / 2);
+      const targetY = this.narrow ? 0.5 - 0.12 * visibleHeight : 0.45;
+      const cameraY = this.narrow ? Math.max(2.2, distance * 0.32) : Math.max(3.4, distance * 0.42);
+      this.camera.position.set(shift, cameraY, distance);
+      this.camera.lookAt(shift, targetY, 0);
+    }
     this.camera.updateProjectionMatrix();
+    this.fitFog(distance);
+    this.fitFloor();
     // El carrusel angosto desliza solo el arco: la nave del centro no se mueve.
     this.cluster.position.x = 0;
-    this.arc.position.x = this.narrow ? -this.focusedLocalX() : 0;
+    this.arc.position.x = this.carousel ? -this.focusedLocalX() : 0;
     this.ready = true;
+  }
+
+  /**
+   * Encuadre vertical: la camara se queda a la altura de los props y baja la mirada
+   * justo lo necesario para que el centro del diorama caiga en la franja de arriba,
+   * la que el panel no tapa.
+   */
+  private frameVertical(fovY: number, distance: number, shift: number, aim: number): void {
+    const cameraY = VERTICAL.cameraY;
+    // Angulo con que la camara ve el centro del diorama.
+    const alCentro = Math.atan((cameraY - VERTICAL.focusY) / distance);
+    // Cuanto tiene que subir ese centro en pantalla para quedar en la franja.
+    const aLaFranja = Math.atan((1 - 2 * aim) * Math.tan(fovY / 2));
+    const picada = alCentro + aLaFranja;
+    this.camera.position.set(shift, cameraY, distance);
+    this.camera.lookAt(shift, cameraY - distance * Math.tan(picada), 0);
+  }
+
+  /**
+   * En vertical el piso se agranda y se corre hacia atras: asi su borde de adelante queda
+   * fuera de cuadro en vez de cortar el encuadre con una linea recta.
+   */
+  private fitFloor(): void {
+    if (this.grid === null) return;
+    const scale = this.vertical ? VERTICAL.gridScale : 1;
+    this.grid.scale.set(scale, 1, scale);
+    this.grid.position.z = this.vertical ? VERTICAL.gridShift : 0;
+    // Media celda de costado: la linea que se aleja justo por el centro se lee como una
+    // raya en medio del diorama; corrida, el piso se lee como piso.
+    this.grid.position.x = this.vertical ? scale / 2 : 0;
+    (this.grid.material as THREE.Material).opacity = this.vertical ? VERTICAL.gridOpacity : GRID_OPACITY;
+  }
+
+  /** La niebla se calibro a la distancia de escritorio: en vertical se abre para no apagar el diorama. */
+  private fitFog(distance: number): void {
+    const fog = this.scene.fog;
+    if (!(fog instanceof THREE.FogExp2)) return;
+    fog.density = this.vertical ? (FOG_DENSITY * FOG_REFERENCE) / Math.max(FOG_REFERENCE, distance) : FOG_DENSITY;
   }
 
   /** Anclas de los Pedestales en pixeles de CSS, para los hotspots del overlay. */
@@ -338,7 +440,12 @@ export class MenuScene {
       this.scratch.x += this.arc.position.x + this.cluster.position.x + 0.62;
       this.scratch.project(this.camera);
       const edge = (this.scratch.x * 0.5 + 0.5) * width;
-      const radius = Math.max(46, Math.abs(edge - x));
+      const ancho = Math.abs(edge - x);
+      // En vertical cinco anclas tienen que caber en el ancho: el tope evita que dos
+      // cajas se pisen y que el toque caiga en el Pedestal de al lado.
+      const radius = this.vertical
+        ? Math.min(Math.max(ancho, ANCHOR_MIN_RADIUS), (width / WEAPON_ORDER.length) * VERTICAL.anchorRatio)
+        : Math.max(ANCHOR_MIN_RADIUS, ancho);
       this.anchorCache.push({ id: pedestal.id, x, y, radius });
     }
     return this.anchorCache;
@@ -377,7 +484,7 @@ export class MenuScene {
     this.stepFlying(dt);
     this.stepRings(dt);
     this.stepCones(dt);
-    if (this.narrow) this.centerFocused(dt);
+    if (this.carousel) this.centerFocused(dt);
   }
 
   dispose(): void {
@@ -625,7 +732,7 @@ export class MenuScene {
     grid.position.y = -0.01;
     const material = grid.material as THREE.Material;
     material.transparent = true;
-    material.opacity = 0.18;
+    material.opacity = GRID_OPACITY;
     return grid;
   }
 }
