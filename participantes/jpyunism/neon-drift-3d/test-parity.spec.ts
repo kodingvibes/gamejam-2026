@@ -380,12 +380,49 @@ test("las cuatro Capsulas Overdrive hacen cosas distintas", async ({ page }) => 
   expect(kinds?.magnet).toBe("triple");
 });
 
-test("el Menu muestra el DPS de cada Arma y los records", async ({ page }) => {
+test("el Menu muestra el poder de cada Arma y los records", async ({ page }) => {
   await page.goto("/");
   await page.waitForFunction(() => window.__NEON_DRIFT_READY__ === true, null, { timeout: 30000 });
 
-  await expect(page.locator(".weapon-stat--dps")).toHaveCount(5);
+  await expect(page.locator(".weapon-stat--power")).toHaveCount(5);
   await expect(page.locator("#menu-records")).toContainText(/partidas/i);
+});
+
+test("la Reticula se queda en el puntero, siempre visible y por encima del Hostil", async ({ page }) => {
+  await startRun(page);
+  await page.evaluate(() => window.__NEON_DRIFT_DEBUG__!.clearEnemies());
+  await page.evaluate(() => window.__NEON_DRIFT_DEBUG__!.autoFire(true));
+
+  // El puntero no se mueve en todo el caso: si la Reticula se corriera, se veria en su posicion.
+  const before = await page.evaluate(() => window.__NEON_DRIFT_DEBUG__!.reticle());
+
+  // Un Tanque SEIS GRADOS fuera del eje: entra en su silueta y engancha, pero no esta en la
+  // linea de tiro. Es el caso que reporto el Jugador: la mira se le iba al Hostil mas cercano.
+  const aim = await page.evaluate(() => window.__NEON_DRIFT__ && window.__NEON_DRIFT_DEBUG__!.aimDirection());
+  const state = await readState(page);
+  const angle = (6 * Math.PI) / 180;
+  const offset = {
+    x: state.playerX + (aim!.x * Math.cos(angle) - aim!.z * Math.sin(angle)) * 5,
+    z: state.playerZ + (aim!.x * Math.sin(angle) + aim!.z * Math.cos(angle)) * 5,
+  };
+  await page.evaluate(({ x, z }) => window.__NEON_DRIFT_DEBUG__!.spawnEnemyAt("tank", x, z), offset);
+
+  await page.waitForFunction(() => window.__NEON_DRIFT_DEBUG__?.aimLocked() === true, null, {
+    timeout: 10000,
+  });
+  await page.waitForFunction(
+    () => (window.__NEON_DRIFT_DEBUG__?.bulletPositions().length ?? 0) > 0,
+    null,
+    { timeout: 10000 },
+  );
+
+  const after = await page.evaluate(() => window.__NEON_DRIFT_DEBUG__!.reticle());
+  expect(after.visible).toBe(true);
+  expect(after.locked).toBe(true);
+  // El anillo vive a ras del piso: con prueba de profundidad lo tapaba el propio Hostil.
+  expect(after.onTop).toBe(true);
+  // Y no se movio: el Iman enciende el ambar, no corre el apuntado.
+  expect(Math.hypot(after.x - before.x, after.z - before.z)).toBeLessThan(0.02);
 });
 
 test("el record de Oleada se persiste al morir", async ({ page }) => {

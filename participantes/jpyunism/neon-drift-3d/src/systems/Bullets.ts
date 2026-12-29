@@ -48,6 +48,8 @@ export interface BulletHit {
   blastRadius?: number;
   /** Estado que deja el proyectil. Sin elemento, el golpe es de un detonador. */
   element?: ElementKind;
+  /** Porcentaje del golpe que pega cada tick de Quemadura: lo declara el Arma. */
+  burnShare?: number;
 }
 
 /** Handle imposible: marca un estallido sin collider tocado. */
@@ -281,6 +283,11 @@ export class Bullets {
   /** Registra el golpe. Devuelve true si el proyectil muere con el. */
   private registerHit(projectile: Projectile, handle: number): boolean {
     projectile.hitHandles.add(handle);
+    // El chorro planta su fuego donde pega, no solo donde vence: antes la zona nacia
+    // unicamente al agotar el alcance o al chocar un Pilar, asi que contra un Hostil
+    // pegado el Arma del fuego no dejaba zona y su area se sentia poco confiable.
+    const zone = projectile.spec.zone;
+    if (zone !== undefined) this.zoneSink(zone, projectile.position.clone());
     this.pendingHits.push({
       handle,
       damage: projectile.spec.damage,
@@ -289,6 +296,7 @@ export class Bullets {
       knockback: projectile.spec.knockback,
       blastRadius: projectile.spec.blastRadius,
       element: projectile.spec.element,
+      burnShare: projectile.spec.burnShare,
     });
     // La granada estalla con el primer contacto; sin perforacion el tiro muere.
     if (projectile.spec.blastRadius !== undefined) return true;

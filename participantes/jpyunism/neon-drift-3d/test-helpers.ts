@@ -27,6 +27,7 @@ declare global {
       swapWeapon(): void;
       autoFire(on?: boolean): boolean;
       aimLocked(): boolean;
+      reticle(): { visible: boolean; locked: boolean; onTop: boolean; x: number; z: number };
       dashState(): { ready: boolean; active: boolean; remaining: number };
       nearMisses(): number;
       pillars(): { x: number; z: number; halfX: number; halfZ: number }[];

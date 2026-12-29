@@ -200,13 +200,13 @@ _Avoid_: post-proceso, pipeline, efectos
 
 **Reticula**:
 
-El anillo dibujado sobre el piso en el punto de apuntado. Se cierra y cambia de color cuando el **Iman** engancha un **Enemigo**: es la parte visible de la asistencia.
+El anillo con marcas de eje dibujado sobre el piso en el punto de apuntado. Cambia a ámbar cuando el **Iman** marca un **Enemigo** a tiro, sin moverse ni encogerse, y se dibuja **por encima** de él: el **Hostil** al que apunta no puede taparla.
 _Avoid_: crosshair, cursor, mira
 
 **Iman**:
 
-La asistencia de apuntado: si un **Enemigo** vivo cae dentro de un cono de 12 grados y del alcance del **Arma**, el apuntado se pega a el. Mueve el punto de apuntado, nunca la trayectoria del proyectil.
-_Avoid_: auto-aim, lock-on, aim assist
+La marca de objetivo a tiro: si un **Enemigo** cae dentro de la forma del **Arma**, la **Reticula** pasa a ámbar y el **Auto-fire** dispara solo. **No** mueve el apuntado: el punto es del **Jugador**, y pegarle al enemigo más cercano le corría la mira bajo el dedo.
+_Avoid_: auto-aim, lock-on, aim assist, imán de apuntado
 
 **Auto-fire**:
 
@@ -340,3 +340,51 @@ _Avoid_: preview, tráiler, prueba, test
 
 Cada una de las dos posiciones del **Loadout**. Una está activa, y equipar una tercera **Arma** reemplaza el contenido de la activa.
 _Avoid_: ranura, hueco, puesto
+
+## El balance de las Armas
+
+**Escenario:**
+
+Una situación de combate con la que se mide un **Arma**: un solo **Hostil**, un **Grupo** de
+varios, la **Distancia** y la **Cobertura**. Ningún **Arma** gana todos los **Escenarios**; si los
+ganara todos, no habría razón para cambiar de **Arma**.
+_Avoid_: caso, situación de test, matchup
+
+**Grupo:**
+
+El **Escenario** de varios **Hostiles** dentro de la forma de un **Arma**. Es el único
+**Escenario** donde una **Arma** de área puede diferenciarse de una de un solo blanco.
+_Avoid_: horda, enjambre, multi-target
+
+**Banda:**
+
+El presupuesto de poder que un **Arma** declara: un **Techo** de daño por **Hostil** en el
+**Escenario** que gana, y un **Piso de total** contra un **Grupo**. La **Banda** es el contrato que
+el **Gate** verifica cuando alguien retunea una **Arma**.
+_Avoid_: rango, balance, tier
+
+**Techo:**
+
+El máximo de daño por segundo que un **Arma** puede infligir a un **Hostil** en el **Escenario** que
+gana. Ninguna **Arma**, con o sin **Evolución de Arma**, lo pasa.
+_Avoid_: cap, máximo, límite
+
+**Piso de total:**
+
+El mínimo de daño por segundo que un **Arma** debe producir contra un **Grupo**, contando a todos
+los **Hostiles** golpeados. Es lo que demuestra el rol de las **Armas** de área, que por **Hostil**
+siempre empatan con las de un solo blanco.
+_Avoid_: DPS total, umbral
+
+**Caída:**
+
+Lo que un área pierde con la distancia a su epicentro: pega entero en el centro y menos en el borde,
+nunca cero. Sin **Caída** el área es un interruptor y el borde vale lo mismo que el centro.
+_Avoid_: falloff, atenuación, declive
+
+**Zona de fuego:**
+
+El disco ardiente que deja el **Lanzallamas** al vencer su alcance, al chocar un **Pilar** o al
+pegarle a un **Hostil**, y que quema sola mientras dure. Hay una sola **Zona de fuego** viva en cada
+punto: disparar otra encima reemplaza la anterior en vez de sumarse.
+_Avoid_: charco, fuego, AoE

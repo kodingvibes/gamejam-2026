@@ -288,7 +288,6 @@ test("los ajustes apagan las ayudas y las recuerdan al recargar", async ({ page 
   await expect(page.locator("#settings-autofire")).toHaveText("On");
 
   await page.locator("#settings-autofire").click();
-  await page.locator("#settings-assist").click();
   await page.locator("#settings-threats").click();
   await expect(page.locator("#settings-autofire")).toHaveText("Off");
   await page.locator("#settings-close").click();
@@ -298,16 +297,17 @@ test("los ajustes apagan las ayudas y las recuerdan al recargar", async ({ page 
   await page.waitForFunction(() => window.__NEON_DRIFT_READY__ === true, null, { timeout: 30000 });
   await page.locator("#menu-settings").click();
   await expect(page.locator("#settings-autofire")).toHaveText("Off");
-  await expect(page.locator("#settings-assist")).toHaveText("Off");
   await expect(page.locator("#settings-threats")).toHaveText("Off");
   await page.locator("#settings-close").click();
 
-  // Y el juego obedece: con la asistencia apagada el apuntado no se pega al Enemigo.
+  // El apuntado es del Jugador: un Hostil a tiro enciende el Iman, pero NO lo corre.
   await page.evaluate(() => window.__NEON_DRIFT_DEBUG__?.start());
   await page.waitForFunction(() => window.__NEON_DRIFT__?.alive === true, null, { timeout: 10000 });
   const aim = await page.evaluate(() => window.__NEON_DRIFT_DEBUG__!.aimDirection());
   const state = await readState(page);
-  const angle = (8 * Math.PI) / 180;
+  // Cinco grados fuera del eje: entra en la silueta del Chaser a 6 m y engancha, pero no
+  // esta en la linea, asi que si el Iman moviera el apuntado el test lo veria.
+  const angle = (5 * Math.PI) / 180;
   const offset = {
     x: state.playerX + (aim.x * Math.cos(angle) - aim.z * Math.sin(angle)) * 6,
     z: state.playerZ + (aim.x * Math.sin(angle) + aim.z * Math.cos(angle)) * 6,
@@ -725,10 +725,10 @@ test("Electrificado hace que el mismo disparo pegue un 20% mas", async ({ page }
     return found ? found.hp : 0;
   }, spot.id);
 
-  // Plasma pega 15 y Electrificado lo sube a 18: el 20% exacto del multiplicador.
+  // Plasma pega 18 y Electrificado lo sube a 21,6: el 20% exacto del multiplicador.
   const dealt = before!.hp - after;
-  expect(dealt).toBeGreaterThan(17);
-  expect(dealt).toBeLessThan(19);
+  expect(dealt).toBeGreaterThan(20.5);
+  expect(dealt).toBeLessThan(22.7);
 });
 test("la Oleada avisa antes de que el Hostil exista", async ({ page }) => {
   await startRun(page);
@@ -896,10 +896,10 @@ test("el Hot-Swap hace que el disparo inaugural pegue un 35% mas", async ({ page
     return found ? found.hp : 0;
   }, spot.id);
 
-  // Plasma pega 15; con el relevo son 20,25.
+  // Plasma pega 18; con el relevo son 24,3.
   const dealt = before - after;
-  expect(dealt).toBeGreaterThan(19.5);
-  expect(dealt).toBeLessThan(21);
+  expect(dealt).toBeGreaterThan(23.4);
+  expect(dealt).toBeLessThan(25.2);
 });
 
 test("el Esquive al Limite devuelve casi todo el cooldown", async ({ page }) => {

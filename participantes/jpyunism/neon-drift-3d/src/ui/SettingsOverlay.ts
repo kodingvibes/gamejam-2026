@@ -22,7 +22,7 @@ export interface AudioController {
 }
 
 /** Las ayudas que el jugador puede apagar desde aca. */
-type ToggleKey = "autoFire" | "aimAssist" | "threatArrows" | "screenShake";
+type ToggleKey = "autoFire" | "threatArrows" | "screenShake";
 
 /** Lista de teclas completa: el menu solo decia las mas obvias. */
 const KEY_ROWS: readonly string[] = [
@@ -111,7 +111,6 @@ export class SettingsOverlay {
     );
 
     const autoFire = this.buildToggle("settings-autofire", "Auto-fire", "autoFire");
-    const assist = this.buildToggle("settings-assist", "Asistencia de apuntado", "aimAssist");
     const arrows = this.buildToggle("settings-threats", "Flechas de amenaza", "threatArrows");
     // Sacudida y hit-stop comparten interruptor: juntos son el mismo gesto de impacto.
     const shake = this.buildToggle("settings-shake", "Sacudida de camara", "screenShake");
@@ -134,7 +133,6 @@ export class SettingsOverlay {
       stack("settings-row", el("span", "settings-label", "Musica"), musicToggle),
       stack("settings-row", el("span", "settings-label", "Vol. musica"), musicRange, musicValue),
       stack("settings-row", el("span", "settings-label", "Auto-fire"), autoFire),
-      stack("settings-row", el("span", "settings-label", "Asistencia"), assist),
       stack("settings-row", el("span", "settings-label", "Amenazas"), arrows),
       stack("settings-row", el("span", "settings-label", "Sacudida"), shake),
       keys,

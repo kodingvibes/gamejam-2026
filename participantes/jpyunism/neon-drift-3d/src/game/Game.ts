@@ -31,7 +31,8 @@ import type {
   PowerUpId,
   WeaponId,
 } from "../core/Constants";
-import { computeRunBuild } from "../core/RunBuild";
+import { areaFalloff } from "../core/AreaDamage";
+import { RUNBUILD_FLOORS, computeRunBuild } from "../core/RunBuild";
 import type { RunBuild } from "../core/RunBuild";
 import type { PowerUpOffer } from "../systems/LevelUp";
 import { RunState } from "../core/RunState";
@@ -153,6 +154,8 @@ export interface GameDebug {
   autoFire(on?: boolean): boolean;
   /** true si el iman engancho un objetivo en este frame. */
   aimLocked(): boolean;
+  /** Reticula: si se ve, si hay algo a tiro, si se dibuja por encima y donde esta. */
+  reticle(): { visible: boolean; locked: boolean; onTop: boolean; x: number; z: number };
   /** Estado del dash: listo, en curso y cuanto falta para volver a estar listo. */
   dashState(): { ready: boolean; active: boolean; remaining: number };
   /** Cuantos Esquives al Limite se cobraron en esta Run. */
@@ -312,7 +315,6 @@ export class Game {
   private models: ActorModels = { player: null, chaser: null, shooter: null, tank: null };
   private touchAiming = false;
   private aimLocked = false;
-  private readonly assistPoint = new THREE.Vector3();
   private readonly rayHit = new THREE.Vector3();
   private readonly dashDirection = new THREE.Vector2();
   private readonly reticle: Reticle;
@@ -618,7 +620,7 @@ export class Game {
     // El ajuste se relee cada frame: apagarlo en Ajustes tiene efecto en el acto.
     this.cameraRig.setShakeEnabled(this.controls.current.screenShake);
     this.cameraRig.follow(this.player.position, dt);
-    this.reticle.update(dt);
+    this.reticle.update();
     this.updateTutorial();
     this.updateThreats();
     this.touch?.setDashCooling(this.time < this.dashReadyAt);
@@ -702,12 +704,11 @@ export class Game {
   private updateAim(): void {
     this.grabAimPoint();
 
-    // Iman: el apuntado se pega al objetivo dentro del cono y la reticula lo muestra.
-    // Mueve el punto de apuntado, nunca la trayectoria del proyectil.
-    this.aimLocked = this.assistTarget();
-    // El objetivo tambien decide el auto-fire (es tener algo a tiro), pero el iman que mueve
-    // el apuntado se puede apagar en Ajustes: son dos ayudas distintas.
-    if (this.aimLocked && this.controls.current.aimAssist) this.aimPoint.copy(this.assistPoint);
+    // Iman: NO mueve el apuntado. El punto es el del puntero y la Reticula se queda ahi; lo
+    // que el Iman responde es si hay un Hostil a tiro, y eso la Reticula lo marca en ambar y
+    // el Auto-fire lo usa como gatillo. Pegar el apuntado al Enemigo mas cercano movia la
+    // mira lejos de donde el Jugador estaba apuntando, y se sentia como perder el control.
+    this.aimLocked = this.targetInReach();
     this.reticle.setAim(this.aimPoint, this.aimLocked);
   }
 
@@ -737,46 +738,37 @@ export class Game {
   }
 
   /**
-   * Busca el objetivo del iman y lo deja en `assistPoint`. Devuelve false si no hay nadie
-   * dentro del cono y del alcance del arma: en ese caso no se dispara solo ni se engancha.
+   * true si hay un Hostil al alcance y dentro de la forma del Arma: es lo que enciende el
+   * ambar de la Reticula y lo que habilita el Auto-fire. No mueve el apuntado, que es del
+   * Jugador.
    *
-   * En armas de cono o de area no alcanza con el mas cercano: apuntar al centro del grupo es
-   * lo que hace que Electric y Flame se sientan generosas.
+   * En las Armas de punto el tiro tiene que ENTRAR: el margen angular sale de la silueta del
+   * Hostil mas el radio del proyectil, asi que el Auto-fire no gasta un disparo que iba a
+   * pasar de largo. En las de cono y de area manda la forma del Arma.
    */
-  private assistTarget(): boolean {
+  private targetInReach(): boolean {
     const spec = WEAPONS[this.arsenal.active.id];
     const origin = this.player.position;
     const aim = this.player.aimDirection(this.aimPoint);
+    const shape = "halfAngle" in spec || "blastRadius" in spec || "zoneRadius" in spec;
     const coneHalf = "halfAngle" in spec ? spec.halfAngle : 0;
-    const half = Math.max((CONTROLS.assistHalfAngleDegrees * Math.PI) / 180, coneHalf);
-    const cosLimit = Math.cos(half);
+    const shapeHalf = Math.max((CONTROLS.assistHalfAngleDegrees * Math.PI) / 180, coneHalf);
     const range = spec.range + CONTROLS.assistRadiusMargin;
-    const grouped = "halfAngle" in spec || "blastRadius" in spec || "zoneRadius" in spec;
 
-    let best: Enemy | null = null;
-    let bestDistance = Infinity;
-    let centreX = 0;
-    let centreZ = 0;
-    let count = 0;
     for (const enemy of this.enemies) {
       if (enemy.dead) continue;
       const dx = enemy.position.x - origin.x;
       const dz = enemy.position.z - origin.z;
       const distance = Math.hypot(dx, dz);
       if (distance > range || distance < 1e-3) continue;
-      if ((dx * aim.x + dz * aim.z) / distance < cosLimit) continue;
-      if (distance < bestDistance) {
-        bestDistance = distance;
-        best = enemy;
-      }
-      centreX += enemy.position.x;
-      centreZ += enemy.position.z;
-      count += 1;
+      // Coseno del angulo maximo al que el golpe todavia toca a este Hostil.
+      const limit = shape
+        ? shapeHalf
+        : Math.asin(Math.min(1, (enemy.radius + spec.radius) / distance));
+      if ((dx * aim.x + dz * aim.z) / distance < Math.cos(limit)) continue;
+      return true;
     }
-    if (best === null) return false;
-    if (grouped && count > 1) this.assistPoint.set(centreX / count, 0, centreZ / count);
-    else this.assistPoint.set(best.position.x, 0, best.position.z);
-    return true;
+    return false;
   }
 
   // ---------------------------------------------------------------- combate
@@ -890,11 +882,19 @@ export class Game {
       const distance = Math.hypot(dx, dz);
       if (distance > reach + enemy.radius) continue;
       if (distance >= 1e-4 && (dx * direction.x + dz * direction.z) / distance < cosLimit) continue;
+      // La Cobertura frena el rayo como frena una bala: el cono no atraviesa un Pilar.
+      if (
+        !clearPath(origin.x, origin.z, enemy.position.x, enemy.position.z, this.pillars.pillars, enemy.radius)
+      ) {
+        continue;
+      }
+      // El cono cae con la distancia: cerca pega integro y al borde del alcance deja el piso.
+      const dealt = damage * this.shotBonus * areaFalloff(distance, reach);
       // El cono tambien empuja: el Electrico separa a los que se amontonan.
       const push = KNOCKBACK[this.arsenal.active.id];
       this.damageEnemy(
         enemy,
-        damage * this.shotBonus,
+        dealt,
         distance > 1e-4 ? dx / distance : 0,
         distance > 1e-4 ? dz / distance : 0,
         push,
@@ -902,7 +902,9 @@ export class Game {
       // El rayo se ve tocar: una descarga del origen al Hostil que alcanza.
       this.effects.spawnArc(origin, enemy.position);
       // El estado se aplica despues: el golpe que electrifica no cobra su propia vulnerabilidad.
-      if (element && !enemy.dead) applyElement(enemy.status, element, this.time);
+      if (element && !enemy.dead) {
+        applyElement(enemy.status, element, this.time, dealt * ELEMENTAL.burnShare);
+      }
       hits += 1;
     }
     return hits;
@@ -922,16 +924,27 @@ export class Game {
       const dz = enemy.position.z - center.z;
       const distance = Math.hypot(dx, dz);
       if (distance > radius + enemy.radius) continue;
+      // La Cobertura se pregunta por objetivo, con el radio de la forma: un Pilar en el medio
+      // corta la explosion igual que corta una bala. Antes el area lo atravesaba.
+      if (
+        !clearPath(center.x, center.z, enemy.position.x, enemy.position.z, this.pillars.pillars, enemy.radius)
+      ) {
+        continue;
+      }
+      // El falloff corre del epicentro al borde: el borde del area no paga lo mismo que el centro.
+      const dealt = damage * areaFalloff(distance, radius);
       // El empuje de una explosion sale del centro: aleja, no empuja en una direccion fija.
       const push = distance > 1e-4 ? knockback : 0;
       this.damageEnemy(
         enemy,
-        damage,
+        dealt,
         push > 0 ? dx / distance : 0,
         push > 0 ? dz / distance : 0,
         push,
       );
-      if (element && !enemy.dead) applyElement(enemy.status, element, this.time);
+      if (element && !enemy.dead) {
+        applyElement(enemy.status, element, this.time, dealt * ELEMENTAL.burnShare);
+      }
       hits += 1;
     }
     return hits;
@@ -980,7 +993,14 @@ export class Game {
         strength > 0 ? hit.direction.z : 0,
         strength,
       );
-      if (hit.element && !enemy.dead) applyElement(enemy.status, hit.element, this.time);
+      if (hit.element && !enemy.dead) {
+        applyElement(
+          enemy.status,
+          hit.element,
+          this.time,
+          hit.damage * (hit.burnShare ?? ELEMENTAL.burnShare),
+        );
+      }
     }
   }
 
@@ -990,12 +1010,15 @@ export class Game {
    * (Lanzallamas, Electrico) no pasan por aca: ellos dejan el estado, no lo cobran.
    */
   private detonateStatuses(enemy: Enemy, hitDamage: number): void {
-    if (isBurning(enemy.status, this.time)) this.combust(enemy.position);
+    if (isBurning(enemy.status, this.time)) this.combust(enemy.position, hitDamage);
     if (isShocked(enemy.status, this.time)) this.chainArc(enemy, hitDamage);
   }
 
-  /** Combustion: detonacion termica en area sobre un Hostil que arde. */
-  private combust(position: THREE.Vector3): void {
+  /**
+   * Combustion: detonacion termica en area sobre un Hostil que arde. Pega lo que pego el
+   * golpe que la disparo (con un piso), asi que escala con el Arma en vez de ser un 22 fijo.
+   */
+  private combust(position: THREE.Vector3, hitDamage: number): void {
     if (this.time < this.combustionReadyAt) return;
     this.combustionReadyAt = this.time + ELEMENTAL.combustionCooldown;
     this.effects.spawnBlast(position, ELEMENTAL.combustionRadius);
@@ -1003,7 +1026,7 @@ export class Game {
     const hits = this.damageRadius(
       position,
       ELEMENTAL.combustionRadius,
-      ELEMENTAL.combustionDamage * (1 + 0.35 * this.build.catalystRanks),
+      Math.max(ELEMENTAL.combustionDamage, hitDamage) * (1 + 0.35 * this.build.catalystRanks),
       undefined,
       KNOCKBACK.grenade,
     );
@@ -1450,7 +1473,12 @@ export class Game {
     const cadenceBase = this.bonuses.cadenceMultiplier * this.build.cadenceMultiplier * cadence;
     for (const weapon of this.arsenal.weapons) {
       weapon.setDamageMultiplier(damageBase * (weapon.evolution?.damageMul ?? 1));
-      weapon.setCadenceMultiplier(cadenceBase * (weapon.evolution?.cadenceMul ?? 1));
+      // El piso de cadencia se aplica aca, al final y sobre el producto de todo: el build,
+      // la meta y el Overdrive. Antes vivia dentro del build, asi que las otras dos fuentes
+      // lo esquivaban y el cooldown real caia a 0,117x el del catalogo.
+      weapon.setCadenceMultiplier(
+        Math.max(RUNBUILD_FLOORS.cadence, cadenceBase * (weapon.evolution?.cadenceMul ?? 1)),
+      );
     }
   }
 
@@ -1781,6 +1809,7 @@ export class Game {
         return this.controls.current.autoFire;
       },
       aimLocked: () => this.aimLocked,
+      reticle: () => this.reticle.debug(),
       dashState: () => ({
         ready: this.time >= this.dashReadyAt,
         active: this.time < this.dashUntil,

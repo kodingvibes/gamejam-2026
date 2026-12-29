@@ -33,6 +33,7 @@ export class Flamethrower extends Weapon {
       color: spec.color,
       // Las llamas queman: son el aplicador de Quemadura y la puerta de la Combustion.
       element: "burn",
+      burnShare: spec.burnShare,
       zone: {
         radius: spec.zoneRadius,
         duration: spec.zoneDuration,

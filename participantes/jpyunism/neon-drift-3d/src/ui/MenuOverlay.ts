@@ -11,7 +11,7 @@ import "./menu.css";
 import { DEFAULT_LOADOUT, WEAPON_ORDER, WEAPONS } from "../core/Constants";
 import type { WeaponId } from "../core/Constants";
 import { viewportSize } from "../core/viewport";
-import { weaponDps, weaponDpsLabel } from "../weapons/dps";
+import { weaponPower, weaponPowerLabel } from "../weapons/dps";
 import { getLang, LANGS, onLangChange, setLang, t } from "./i18n";
 import type { Lang } from "./i18n";
 import { META_CHANGED_EVENT } from "./dom";
@@ -35,7 +35,7 @@ const ROLE: Record<WeaponId, string> = {
 const MAX_DAMAGE = Math.max(...WEAPON_ORDER.map((id) => WEAPONS[id].damage));
 const MAX_COOLDOWN = Math.max(...WEAPON_ORDER.map((id) => WEAPONS[id].cooldown));
 const MAX_RANGE = Math.max(...WEAPON_ORDER.map((id) => WEAPONS[id].range));
-const MAX_DPS = Math.max(...WEAPON_ORDER.map((id) => weaponDps(id)));
+const MAX_POWER = Math.max(...WEAPON_ORDER.map((id) => weaponPower(id)));
 
 interface StatRow {
   key: string;
@@ -95,9 +95,10 @@ export class MenuOverlay {
     for (const id of WEAPON_ORDER) {
       const label = el("span", "menu-hotspot-label");
       const meta2 = el("span", "menu-hotspot-meta");
-      // El nombre accesible ya lo pone el label visible; aca solo va el DPS, una vez.
-      const dps = el("span", "weapon-stat--dps", weaponDpsLabel(id));
-      meta2.append(dps);
+      // El nombre accesible ya lo pone el label visible; aca solo va el poder, una vez: el
+      // total del escenario que el Arma gana, no un DPS crudo que castiga al area.
+      const power = el("span", "weapon-stat--power", weaponPowerLabel(id));
+      meta2.append(power);
       const button = withId("button", "menu-weapon-" + id, "menu-hotspot");
       button.type = "button";
       button.dataset["weapon"] = id;
@@ -122,7 +123,7 @@ export class MenuOverlay {
     const weaponRole = el("p", "menu-role");
     const weaponBlurb = el("p", "menu-blurb");
     const stats = el("div", "menu-stats");
-    for (const key of ["damage", "cadence", "range", "dps"]) {
+    for (const key of ["damage", "cadence", "range", "power"]) {
       const value = el("span", "menu-stat-value");
       const fill = el("i");
       const meter = el("div", "menu-meter");
@@ -371,7 +372,7 @@ export class MenuOverlay {
       damage: { value: String(weapon.damage), percent: (weapon.damage / MAX_DAMAGE) * 100 },
       cadence: { value: weapon.cooldown.toFixed(2) + " s", percent: (1 - weapon.cooldown / MAX_COOLDOWN) * 100 },
       range: { value: weapon.range.toFixed(1) + " m", percent: (weapon.range / MAX_RANGE) * 100 },
-      dps: { value: String(Math.round(weaponDps(this.focused))), percent: (weaponDps(this.focused) / MAX_DPS) * 100 },
+      power: { value: weaponPowerLabel(this.focused), percent: (weaponPower(this.focused) / MAX_POWER) * 100 },
     };
     for (const row of this.rows) {
       setText(row.label, t("menu.stat." + row.key));
@@ -442,8 +443,8 @@ export class MenuOverlay {
       button.setAttribute("aria-label", t("settings.lang") + ": " + code.toUpperCase());
     }
     for (const [key, button] of this.hotspots) {
-      const dps = button.querySelector(".weapon-stat--dps");
-      if (dps !== null) setText(dps as HTMLElement, weaponDpsLabel(key));
+      const power = button.querySelector(".weapon-stat--power");
+      if (power !== null) setText(power as HTMLElement, weaponPowerLabel(key));
     }
     this.refresh();
   }

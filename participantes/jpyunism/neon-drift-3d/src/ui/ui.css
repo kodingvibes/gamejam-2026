@@ -960,7 +960,7 @@ body[data-touch="true"] .hud-corner--br { top: calc(214px + env(safe-area-inset-
   font-variant-numeric: tabular-nums;
 }
 
-.weapon-stat--dps { color: var(--nd-ink); }
+.weapon-stat--power { color: var(--nd-ink); }
 
 .gameover-records {
   display: flex;

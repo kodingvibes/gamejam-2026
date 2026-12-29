@@ -30,6 +30,8 @@ export interface ProjectileSpec {
   fuse?: number;
   /** Estado elemental que deja al impactar. Sin elemento es un detonador. */
   element?: ElementKind;
+  /** Porcentaje del golpe que pega cada tick de Quemadura, si el Arma la enciende. */
+  burnShare?: number;
   /** Al agotar el alcance deja una zona de fuego. */
   zone?: {
     radius: number;
@@ -83,8 +85,12 @@ export abstract class Weapon {
 
   private readonly baseDamage: number;
   private readonly baseCooldown: number;
-  /** Instante del ultimo disparo; -Infinito deja el arma lista desde el arranque. */
-  private lastFiredAt = Number.NEGATIVE_INFINITY;
+  /**
+   * Instante del proximo disparo permitido. El arma agenda contra el reloj y no contra el
+   * frame: el sobrante de un frame largo se recupera en el siguiente (carrito de deficit),
+   * asi que la cadencia del catalogo es la que ocurre de verdad. Con -Infinito arranca lista.
+   */
+  private nextFireAt = Number.NEGATIVE_INFINITY;
 
   protected constructor(id: WeaponId, damage: number, cooldown: number) {
     this.id = id;
@@ -95,9 +101,18 @@ export abstract class Weapon {
     this.baseCooldown = cooldown;
   }
 
-  /** true si paso su cooldown; no dispara. */
+  /** true si llego su turno; no dispara. */
   ready(now: number): boolean {
-    return now - this.lastFiredAt >= this.cooldown;
+    return now >= this.nextFireAt;
+  }
+
+  /**
+   * Agenda el proximo disparo sobre la grilla del catalogo. Si el atraso ya paso un ciclo
+   * entero (un frame larguisimo, una congelacion), se descarta: el Arma no acumula rafaga.
+   */
+  private schedule(now: number): void {
+    const next = this.nextFireAt + this.cooldown;
+    this.nextFireAt = next <= now ? now + this.cooldown : next;
   }
 
   /** Dispara si puede. Devuelve true si disparo. */
@@ -108,7 +123,7 @@ export abstract class Weapon {
     now: number,
   ): boolean {
     if (!this.ready(now)) return false;
-    this.lastFiredAt = now;
+    this.schedule(now);
     this.shoot(sink, origin, direction);
     sink.onFire(this.id);
     return true;
@@ -126,7 +141,7 @@ export abstract class Weapon {
     now: number,
   ): boolean {
     if (!this.ready(now)) return false;
-    this.lastFiredAt = now;
+    this.schedule(now);
     const base = direction.clone().setY(0);
     if (base.lengthSq() < 1e-8) base.set(0, 0, -1);
     base.normalize();
@@ -156,8 +171,8 @@ export abstract class Weapon {
 
   /** Segundos restantes de cooldown, para el HUD. */
   cooldownLeft(now: number): number {
-    if (this.lastFiredAt === Number.NEGATIVE_INFINITY) return 0;
-    return Math.max(0, this.cooldown - (now - this.lastFiredAt));
+    if (this.nextFireAt === Number.NEGATIVE_INFINITY) return 0;
+    return Math.max(0, this.nextFireAt - now);
   }
 
   /** Cuanto se aparta el dano actual del catalogo: escala los efectos por tick. */

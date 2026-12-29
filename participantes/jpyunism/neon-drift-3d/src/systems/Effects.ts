@@ -168,6 +168,26 @@ export class Effects {
     tickInterval: number,
     element?: ElementKind,
   ): void {
+    // Una sola zona viva por posicion: la nueva REEMPLAZA a la vieja en vez de sumarse.
+    // Sin esto, sostener el chorro apilaba dos o tres discos y bajar la cadencia MULTIPLICABA
+    // el dano de area en vez de sumarlo, que es lo que ninguna banda puede medir.
+    for (const zone of this.zones) {
+      const dx = zone.center.x - center.x;
+      const dz = zone.center.z - center.z;
+      if (Math.hypot(dx, dz) > radius) continue;
+      zone.center.set(center.x, EFFECTS_TUNING.zoneHeight, center.z);
+      zone.group.position.copy(zone.center);
+      zone.radius = radius;
+      zone.duration = duration;
+      zone.tickDamage = tickDamage;
+      zone.tickInterval = tickInterval;
+      zone.element = element;
+      zone.age = 0;
+      zone.sinceTick = 0;
+      this.paintZone(zone, 1);
+      return;
+    }
+
     const group = new THREE.Group();
     group.position.set(center.x, EFFECTS_TUNING.zoneHeight, center.z);
 

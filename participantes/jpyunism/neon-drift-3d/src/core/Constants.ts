@@ -4,8 +4,11 @@
  *
  * Factor de escala contra el original 2D: su cuerpo de Jugador mide 24 px y aca 1 m
  * de diametro, asi que 1 m = 24 px (1 px = 0.0417 m). Las velocidades en px/s se
- * convierten dividiendo por 24, y los rangos y radios lo mismo. Los HP no escalan:
- * el original pega 8-40 por disparo y el Port conserva esa magnitud.
+ * convierten dividiendo por 24, y los rangos y radios lo mismo. Los HP no escalan.
+ *
+ * Ojo: el dano por golpe NO se copia del original (que va de 4 a 58 por disparo). El
+ * catalogo se balancea por presupuesto de poder: cada Arma gana un escenario y pierde
+ * otro, y la banda que lo vigila esta en docs/balance-de-armas.md y en weapons/dps.ts.
  */
 
 export const ARENA = {
@@ -90,7 +93,8 @@ export type EnemyKind = keyof typeof ENEMY;
 export const WEAPONS = {
   plasma: {
     name: "Plasma",
-    damage: 15,
+    /** Arma de referencia: gana la distancia, pierde contra los grupos. */
+    damage: 18,
     cooldown: 0.3,
     range: 16.7,
     speed: 20.8,
@@ -100,8 +104,8 @@ export const WEAPONS = {
   },
   pulse: {
     name: "Pulse",
-    damage: 8,
-    cooldown: 0.1,
+    damage: 5.5,
+    cooldown: 0.14,
     range: 14.6,
     speed: 25,
     radius: 0.16,
@@ -113,22 +117,26 @@ export const WEAPONS = {
   },
   grenade: {
     name: "Grenade",
-    damage: 40,
-    cooldown: 1.5,
+    damage: 55,
+    cooldown: 1.2,
     range: 12.5,
     speed: 14.6,
     radius: 0.28,
     color: 0xff3ec8,
     /** Radio de la explosion: 60 px del original. */
     blastRadius: 2.5,
-    /** Fusible: si no toca nada, explota igual. */
-    fuse: 0.5,
+    /**
+     * Fusible: si no toca nada, explota igual. Tiene que cubrir el vuelo entero
+     * (12,5 m / 14,6 m/s = 0,856 s) o la granada revienta antes de su alcance, que es
+     * lo que pasaba con 0,5 s: estallaba a 7,3 m de los 12,5 m que promete la tarjeta.
+     */
+    fuse: 0.9,
     blurb: "Explosion en area, cadencia lenta.",
   },
   electric: {
     name: "Electric",
-    damage: 5,
-    cooldown: 0.05,
+    damage: 3.5,
+    cooldown: 0.07,
     range: 12.5,
     speed: 0,
     radius: 0.2,
@@ -139,17 +147,19 @@ export const WEAPONS = {
   },
   flame: {
     name: "Flame",
-    damage: 12,
-    cooldown: 0.8,
+    damage: 18,
+    cooldown: 0.65,
     range: 10.4,
     speed: 12.5,
     radius: 0.3,
     color: 0xff8a3d,
-    /** Al agotar el alcance deja una zona de fuego: 40 px de radio, 2 s. */
-    zoneRadius: 1.7,
-    zoneDuration: 2,
-    zoneTickDamage: 5,
+    /** Al agotar el alcance deja una zona de fuego: 40 px de radio, 2,5 s. */
+    zoneRadius: 2,
+    zoneDuration: 2.5,
+    zoneTickDamage: 7.2,
     zoneTickInterval: 0.5,
+    /** La Quemadura pega este porcentaje del golpe que la enciende. */
+    burnShare: 0.3,
     blurb: "Chorro corto que deja una zona de fuego.",
   },
 } as const;
@@ -532,8 +542,8 @@ export interface WeaponEvolution {
 export const EVOLUTIONS: readonly WeaponEvolution[] = [
   { id: "plasma-lance", weapon: "plasma", name: "Lanza de Fase", blurb: "+40% de dano y el disparo atraviesa Hostiles.", damageMul: 1.4, pierce: 1 },
   { id: "plasma-burst", weapon: "plasma", name: "Nucleo Inestable", blurb: "El disparo estalla en area al impactar.", blastRadius: 1.8, damageMul: 0.85 },
-  { id: "pulse-ricochet", weapon: "pulse", name: "Rebote Tactico", blurb: "Los perdigones rebotan una vez.", bounce: 1, damageMul: 1.2 },
-  { id: "pulse-swarm", weapon: "pulse", name: "Enjambre", blurb: "+30% de cadencia a costa de algo de dano.", cadenceMul: 0.7, damageMul: 0.9 },
+  { id: "pulse-ricochet", weapon: "pulse", name: "Rebote Tactico", blurb: "Los perdigones rebotan una vez y pegan algo mas.", bounce: 1, damageMul: 1.05, cadenceMul: 1.15 },
+  { id: "pulse-swarm", weapon: "pulse", name: "Enjambre", blurb: "+15% de cadencia a costa de algo de dano.", cadenceMul: 0.85, damageMul: 0.75 },
   { id: "grenade-cluster", weapon: "grenade", name: "Racimo", blurb: "La explosion cubre mucho mas terreno.", blastRadius: 3.6 },
   { id: "grenade-inferno", weapon: "grenade", name: "Termita", blurb: "La explosion deja Quemadura en lo que toca.", blastRadius: 3, rangeMul: 1.2 },
   { id: "electric-storm", weapon: "electric", name: "Tormenta", blurb: "+35% de alcance y +25% de dano al cono.", rangeMul: 1.35, damageMul: 1.25 },
@@ -617,6 +627,7 @@ export const RUNTIME = {
  */
 export const CONTROLS = {
   /** Medio angulo del iman de reticula, en grados. */
+  /** Cono del Auto-fire en las Armas de cono y de area: ahi manda la forma del Arma. */
   assistHalfAngleDegrees: 12,
   /** Margen sobre el alcance del arma, para cubrir el radio del Enemigo. */
   assistRadiusMargin: 0.6,
@@ -630,6 +641,25 @@ export const CONTROLS = {
 export type ElementKind = "burn" | "shock";
 
 /**
+ * Forma del dano en area. El epicentro pega integro y el borde conserva `falloffFloor`:
+ * sin esto el area es un interruptor y el borde vale lo mismo que el centro.
+ */
+export const AREA = {
+  falloffFloor: 0.4,
+} as const;
+
+/**
+ * Contrato del balance, lo que el Gate vigila y lo que la Armeria publica. Cada Arma declara
+ * un techo por Hostil en el escenario que gana y el catalogo entero se queda dentro del
+ * abanico: ni un DPS parejo (que mata la identidad) ni la loteria de antes.
+ */
+export const BUDGET = {
+  perTargetCeiling: 120,
+  spreadMin: 2,
+  spreadMax: 3,
+} as const;
+
+/**
  * Sinergias elementales. Lanzallamas aplica Quemadura, Electrico aplica Electrificado, y
  * los detonadores (Plasma, Pulse, Granada) cobran esa deuda: Combustion sobre un quemado,
  * Arco en Cadena sobre un electrificado. Los metros salen de la escala del Port (1 m ~ 24 px
@@ -639,7 +669,9 @@ export const ELEMENTAL = {
   /** Quemadura: dura 3 s y pega un tick cada medio segundo. */
   burnDuration: 3,
   burnTickInterval: 0.5,
+  /** Tick por defecto; el Arma que enciende la Quemadura puede declarar el suyo. */
   burnTickDamage: 4,
+  burnShare: 0.3,
   /** Electrificado: dura 2,5 s y todo lo que recibe pega un 20% mas. */
   shockDuration: 2.5,
   shockVulnerability: 1.2,
@@ -675,17 +707,28 @@ export const TUTORIAL = {
   kills: 3,
 } as const;
 
-/** Geometria de la reticula del apuntado. */
+/** Geometria y contraste de la reticula del apuntado. */
 export const RETICLE = {
-  /** Radio del anillo abierto, en metros: mas chico que antes para no tapar al Hostil. */
-  radius: 0.52,
-  thickness: 0.05,
-  /** Escala del anillo cuando el iman engancha un objetivo. */
-  lockedScale: 0.55,
-  /** Velocidad de cierre y apertura, por segundo. */
-  lerp: 14,
+  /** Radio del anillo abierto, en metros. */
+  radius: 0.8,
+  /** Grosor del anillo: mas grueso se lee contra el piso y contra la silueta del Hostil. */
+  thickness: 0.09,
+  /** Separacion del halo exterior, que le da cuerpo sin agrandar el anillo. */
+  haloGap: 0.09,
+  /** Largo y ancho de las cuatro marcas de los ejes, en metros. */
+  tickLength: 0.18,
+  tickWidth: 0.07,
+  /** Respaldo oscuro bajo el anillo: el contraste que el brillo aditivo no da sobre un casco. */
+  backingOpacity: 0.5,
   /** Altura sobre el piso: se lee sin pelear con el z-buffer. */
   height: 0.07,
+  /** Opacidad del anillo abierto y del enganchado. */
+  idleOpacity: 0.85,
+  lockedOpacity: 1,
+  /** El halo va mas tenue: es el brillo, no la linea. */
+  haloOpacity: 0.4,
+  /** Dibujada arriba de todo: ni el piso, ni el Hostil, ni una explosion la tapan. */
+  renderOrder: 20,
 } as const;
 
 export const LOOP = {

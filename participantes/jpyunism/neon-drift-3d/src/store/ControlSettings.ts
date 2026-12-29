@@ -3,8 +3,6 @@ import { CONTROLS, META } from "../core/Constants";
 /** Ayudas de control que el jugador puede apagar, mas el estado del onboarding. */
 export interface ControlOptions {
   autoFire: boolean;
-  /** Iman de reticula sobre el Enemigo mas cercano. */
-  aimAssist: boolean;
   /** Flechas de amenaza en el borde de la pantalla. */
   threatArrows: boolean;
   /** Sacudida de camara y hit-stop: se apagan juntos, como en el original. */
@@ -35,7 +33,6 @@ function prefersReducedMotion(): boolean {
 function defaults(): ControlOptions {
   return {
     autoFire: CONTROLS.autoFireDefault,
-    aimAssist: true,
     threatArrows: true,
     screenShake: !prefersReducedMotion(),
     tutorialDone: false,
@@ -60,7 +57,6 @@ function sanitize(value: unknown): ControlOptions {
   const record = value as Record<string, unknown>;
   for (const key of [
     "autoFire",
-    "aimAssist",
     "threatArrows",
     "screenShake",
     "tutorialDone",

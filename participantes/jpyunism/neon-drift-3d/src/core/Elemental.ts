@@ -13,22 +13,35 @@ export interface ElementalState {
   burnUntil: number;
   /** Instante del proximo tick de Quemadura. */
   burnNextTick: number;
+  /** Dano por tick de la Quemadura encendida: lo fija el golpe que la aplico. */
+  burnTick: number;
   /** Instante en que se apaga Electrificado. */
   shockUntil: number;
 }
 
 /** Estado limpio: nada encendido. */
 export function createElementalState(): ElementalState {
-  return { burnUntil: 0, burnNextTick: 0, shockUntil: 0 };
+  return { burnUntil: 0, burnNextTick: 0, burnTick: 0, shockUntil: 0 };
 }
 
 /**
  * Aplica el estado. Volver a aplicarlo lo refresca en vez de apilarlo: dos llamas no
  * duplican el dano por tick, solo estiran la Quemadura. Mismo criterio para el shock.
+ *
+ * El tick lo declara el golpe que enciende la Quemadura (proporcional al dano del Arma),
+ * asi que un arma mejorada quema mas. Un golpe mas debil no baja el tick de una Quemadura
+ * ya encendida: el charco de fuego no apaga la llama del impacto directo.
  */
-export function applyElement(state: ElementalState, kind: ElementKind, now: number): void {
+export function applyElement(
+  state: ElementalState,
+  kind: ElementKind,
+  now: number,
+  tickDamage: number = ELEMENTAL.burnTickDamage,
+): void {
   if (kind === "burn") {
-    if (!isBurning(state, now)) state.burnNextTick = now + ELEMENTAL.burnTickInterval;
+    const burning = isBurning(state, now);
+    if (!burning) state.burnNextTick = now + ELEMENTAL.burnTickInterval;
+    state.burnTick = Math.max(burning ? state.burnTick : 0, tickDamage);
     state.burnUntil = now + ELEMENTAL.burnDuration;
     return;
   }
@@ -58,7 +71,7 @@ export function tickElement(state: ElementalState, now: number): number {
   }
   let damage = 0;
   while (now >= state.burnNextTick && state.burnNextTick <= state.burnUntil) {
-    damage += ELEMENTAL.burnTickDamage;
+    damage += state.burnTick > 0 ? state.burnTick : ELEMENTAL.burnTickDamage;
     state.burnNextTick += ELEMENTAL.burnTickInterval;
   }
   return damage;
