@@ -38,6 +38,79 @@ const tap = async (page: Page, selector: string): Promise<void> => {
   await touchEvent(cdp, "touchEnd", []);
 };
 
+/*
+ * Geometria de la interfaz tactil: lo que el gate mide y lo que el bug de iPhone
+ * rompio (ADR 0024). Un HUD grande o un boton tapado no rompen ningun test de
+ * conducta, asi que se mide: area, solapes, tamano de blanco y centro libre.
+ */
+interface HudReport {
+  hudPercent: number;
+  overlaps: { hud: string; control: string; px: number }[];
+  smallTargets: string[];
+  center: string;
+  variant: string | null;
+}
+
+const hudReport = async (page: Page): Promise<HudReport> =>
+  page.evaluate(() => {
+    const vw = document.documentElement.clientWidth;
+    const vh = document.documentElement.clientHeight;
+    const box = (sel: string): { x: number; y: number; w: number; h: number } | null => {
+      const node = document.querySelector(sel);
+      if (node === null) return null;
+      const rect = node.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return null;
+      return { x: rect.x, y: rect.y, w: rect.width, h: rect.height };
+    };
+    const hudSelectors = [
+      "#hud .hud-panel--status",
+      "#hud .hud-row--counters",
+      "#hud .hud-panel--level",
+      "#hud .hud-panel--mobility",
+      "#hud-slots",
+      "#hud-buffs",
+      "#hud-horde",
+      "#hud-combo",
+    ];
+    const controlSelectors = [
+      "#touch-stick-move",
+      "#touch-stick-aim",
+      "#touch-fire",
+      "#touch-swap",
+      "#touch-dash",
+      "#touch-pause",
+    ];
+    let hudArea = 0;
+    const hudBoxes: { sel: string; box: { x: number; y: number; w: number; h: number } }[] = [];
+    for (const sel of hudSelectors) {
+      const found = box(sel);
+      if (found === null) continue;
+      hudArea += found.w * found.h;
+      hudBoxes.push({ sel, box: found });
+    }
+    const overlaps: { hud: string; control: string; px: number }[] = [];
+    const smallTargets: string[] = [];
+    for (const sel of controlSelectors) {
+      const control = box(sel);
+      if (control === null) continue;
+      if (Math.min(control.w, control.h) < 44) smallTargets.push(sel);
+      for (const hud of hudBoxes) {
+        const x = Math.max(0, Math.min(hud.box.x + hud.box.w, control.x + control.w) - Math.max(hud.box.x, control.x));
+        const y = Math.max(0, Math.min(hud.box.y + hud.box.h, control.y + control.h) - Math.max(hud.box.y, control.y));
+        const px = x * y;
+        if (px > 0) overlaps.push({ hud: hud.sel, control: sel, px });
+      }
+    }
+    const centerNode = document.elementFromPoint(vw / 2, vh / 2);
+    return {
+      hudPercent: (hudArea / (vw * vh)) * 100,
+      overlaps,
+      smallTargets,
+      center: centerNode === null ? "" : centerNode.tagName,
+      variant: document.querySelector("#hud")?.getAttribute("data-variant") ?? null,
+    };
+  });
+
 /** El iPhone 13 emulado es portrait; el Port se juega en horizontal. */
 const LANDSCAPE = { width: 844, height: 390 } as const;
 
@@ -155,14 +228,55 @@ test("en tactil el stick derecho dispara solo y el boton DASH esquiva", async ({
   const after = await readState(page);
   expect(Math.hypot(after.playerX - before.playerX, after.playerZ - before.playerZ)).toBeGreaterThan(1.2);
 });
-test("en portrait la capa de rotacion tapa la pantalla", async ({ page }) => {
-  // El Port se juega en horizontal: en vertical hay que decirlo, no dejar el canvas roto.
+test("el HUD tactil deja libre el campo y no se come ningun control", async ({ page }) => {
+  await bootTouch(page);
+  const report = await hudReport(page);
+
+  /* Compacto, chico y sin pisar los pulgares: el reporte de iPhone fue justo esto. */
+  expect(report.variant).toBe("compact");
+  expect(report.overlaps).toEqual([]);
+  expect(report.smallTargets).toEqual([]);
+  expect(report.hudPercent).toBeLessThanOrEqual(25);
+  expect(report.center).toBe("CANVAS");
+
+  /* Los chips de teclado no existen en un telefono: tapaban DASH y el cambio de Arma. */
+  await expect(page.locator("#key-hints")).toBeHidden();
+  /* El estado de audio se consulta en Pausa: su boton ya no vive en el HUD tactil. */
+  await expect(page.locator("#hud-audio")).toBeHidden();
+});
+
+test("el cambio de Arma responde con el pulgar izquierdo apoyado", async ({ page }) => {
+  await bootTouch(page);
+  const cdp = await page.context().newCDPSession(page);
+  const thumb = { x: LANDSCAPE.width * 0.2, y: LANDSCAPE.height * 0.75 };
+  const swap = await center(page, "#touch-swap");
+  const before = await readState(page);
+
+  /* Dos dedos a la vez: el pulgar moviendo y el otro tocando el cambio de Arma. Ese
+     toque es el que en iOS no genera click, y por eso el boton escucha pointerdown. */
+  await touchEvent(cdp, "touchStart", [thumb, swap]);
+  await page.waitForTimeout(180);
+  const after = await readState(page);
+  await touchEvent(cdp, "touchEnd", []);
+
+  expect(after.activeWeapon).not.toBe(before.activeWeapon);
+  /* Y el toque del boton no abre el stick de apuntado. */
+  await expect(page.locator("#touch-stick-aim")).not.toHaveClass(/is-active/);
+});
+
+test("en portrait se juega: no hay aviso de giro y el HUD entra igual", async ({ page }) => {
+  /* El vertical es jugable (ADR 0024): se retiro la capa que pedia girar. */
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/?touch=1");
   await page.waitForFunction(() => window.__NEON_DRIFT_READY__ === true, null, { timeout: 30000 });
-  await expect(page.locator("#rotate")).toBeVisible();
+  await page.evaluate(() => window.__NEON_DRIFT_DEBUG__?.start());
+  await page.waitForFunction(() => window.__NEON_DRIFT__?.alive === true, null, { timeout: 10000 });
 
-  // Y en horizontal se va sola.
-  await page.setViewportSize({ width: 844, height: 390 });
-  await expect(page.locator("#rotate")).toBeHidden();
+  await expect(page.locator("#rotate")).toHaveCount(0);
+  await expect(page.locator("#touch")).toBeVisible();
+  const report = await hudReport(page);
+  expect(report.overlaps).toEqual([]);
+  expect(report.smallTargets).toEqual([]);
+  expect(report.hudPercent).toBeLessThanOrEqual(25);
+  expect(report.center).toBe("CANVAS");
 });

@@ -724,9 +724,17 @@ body[data-screen="shop"] #hud {
 #touch {
   position: fixed;
   inset: 0;
-  z-index: 6;
+  /* Por encima del HUD: los botones del pulgar no se negocian con una capa de informacion. */
+  z-index: 15;
   display: none;
   pointer-events: none;
+  /*
+   * Tamanos del pulgar. Viven en el CSS, no en el JS: un estilo inline en #touch
+   * le ganaba a la media query de alto y en un telefono los sticks no se achicaban.
+   */
+  --nd-stick: 58px;
+  --nd-fire: 44px;
+  --nd-swap: 32px;
   font-family: var(--nd-font);
   touch-action: none;
   -webkit-user-select: none;
@@ -749,10 +757,23 @@ body[data-touch="true"]:not([data-screen="run"]) #touch { display: none; }
   transition: opacity var(--nd-fast) ease;
 }
 
-#touch-stick-move { left: calc(24px + env(safe-area-inset-left)); bottom: calc(24px + env(safe-area-inset-bottom)); }
-#touch-stick-aim { right: calc(24px + env(safe-area-inset-right)); bottom: calc(150px + env(safe-area-inset-bottom)); }
+/*
+ * Reposo de los sticks: a un pulgar del borde y por fuera de la fila de botones.
+ * Al apoyar el dedo la base viaja igual; esto solo dice donde queda la mano.
+ */
+#touch-stick-move {
+  left: calc(18px + var(--nd-stick) + env(safe-area-inset-left));
+  bottom: calc(18px + var(--nd-stick) + env(safe-area-inset-bottom));
+}
 
+#touch-stick-aim {
+  right: calc(18px + var(--nd-stick) + env(safe-area-inset-right));
+  bottom: calc(28px + 2 * var(--nd-fire) + var(--nd-stick) + env(safe-area-inset-bottom));
+}
+
+/* Solo la base tomada se centra: en reposo manda el ancla de abajo, sin corrimientos. */
 .touch-stick.is-active {
+  transform: translate(-50%, -50%);
   opacity: 0.95;
   border-color: rgba(255, 62, 200, 0.55);
   box-shadow: inset 0 0 26px rgba(255, 62, 200, 0.18);
@@ -762,9 +783,9 @@ body[data-touch="true"]:not([data-screen="run"]) #touch { display: none; }
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 46px;
-  height: 46px;
-  margin: -23px 0 0 -23px;
+  width: calc(var(--nd-stick) * 0.8);
+  height: calc(var(--nd-stick) * 0.8);
+  margin: calc(var(--nd-stick) * -0.4) 0 0 calc(var(--nd-stick) * -0.4);
   border-radius: 50%;
   border: 1px solid rgba(57, 230, 255, 0.55);
   background: rgba(57, 230, 255, 0.28);
@@ -792,8 +813,8 @@ body[data-touch="true"]:not([data-screen="run"]) #touch { display: none; }
 }
 
 .touch-button--fire {
-  right: calc(24px + env(safe-area-inset-right));
-  bottom: calc(24px + env(safe-area-inset-bottom));
+  right: calc(12px + env(safe-area-inset-right));
+  bottom: calc(12px + env(safe-area-inset-bottom));
   width: calc(var(--nd-fire) * 2);
   height: calc(var(--nd-fire) * 2);
   box-shadow: 0 0 26px rgba(255, 62, 200, 0.32);
@@ -816,36 +837,180 @@ body[data-touch="true"]:not([data-screen="run"]) #touch { display: none; }
 }
 
 #touch-swap { right: calc(150px + env(safe-area-inset-right)); bottom: calc(36px + env(safe-area-inset-bottom)); }
-/* Esquivar, al alcance del pulgar derecho y lejos del FIRE y del stick de apuntado. */
+/*
+ * Cambio de Arma: el unico control de Arma en tactil (ADR 0024). Va junto a FIRE, del
+ * lado del pulgar derecho, y muestra el arte del Arma que entra. Responde en
+ * pointerdown: el click de compatibilidad no existe para un segundo dedo.
+ */
+#touch-swap {
+  right: calc(12px + 2 * var(--nd-fire) + 10px + env(safe-area-inset-right));
+  bottom: calc(12px + var(--nd-fire) - var(--nd-swap) + env(safe-area-inset-bottom));
+  width: calc(var(--nd-swap) * 2);
+  height: calc(var(--nd-swap) * 2);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-color: rgba(57, 230, 255, 0.55);
+  background: radial-gradient(circle, rgba(57, 230, 255, 0.2), rgba(10, 10, 15, 0.62));
+}
+
+/* Sin arte cargado el boton muestra el simbolo de siempre: degrada, no desaparece. */
+#touch-swap:not(.has-art)::before {
+  content: "\21c4";
+  font-size: calc(var(--nd-swap) * 0.7);
+  line-height: 1;
+  color: var(--nd-cyan);
+}
+
+.touch-swap-art { width: 78%; height: 78%; object-fit: contain; }
+.touch-swap-art[hidden] { display: none; }
+#touch-swap.is-cooling { opacity: 0.78; }
+
+/* Anillo de Relevo: se llena mientras recarga y queda entero cuando esta listo. */
+.touch-swap-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+    rgba(57, 230, 255, 0.8) calc(var(--nd-swap-ready, 100) * 1%),
+    rgba(255, 255, 255, 0.08) 0
+  );
+  -webkit-mask: radial-gradient(circle, transparent 60%, #000 62%);
+  mask: radial-gradient(circle, transparent 60%, #000 62%);
+  pointer-events: none;
+}
+
+/* Esquivar arriba del cambio de Arma: el pulgar derecho no se mueve de su columna. */
 #touch-dash {
-  right: calc(216px + env(safe-area-inset-right));
-  bottom: calc(36px + env(safe-area-inset-bottom));
+  right: calc(12px + 2 * var(--nd-fire) + 10px + env(safe-area-inset-right));
+  bottom: calc(12px + var(--nd-fire) + var(--nd-swap) + 14px + env(safe-area-inset-bottom));
   width: 54px;
   height: 54px;
   font-size: 10px;
   letter-spacing: 0.1em;
 }
 #touch-dash.is-cooling { opacity: 0.4; }
-#touch-pause { left: 50%; top: calc(12px + env(safe-area-inset-top)); transform: translateX(-50%); }
-
-/*
- * En tactil el HUD cede las esquinas que usan los pulgares: las ranuras suben
- * bajo la vida y el estado de audio se consulta en Pausa > Ajustes.
- */
-body[data-touch="true"] .hud-corner--bl {
-  top: calc(116px + env(safe-area-inset-top));
-  left: calc(12px + env(safe-area-inset-left));
-  bottom: auto;
-  padding: 0;
+#touch-pause {
+  left: 50%;
+  top: calc(8px + env(safe-area-inset-top));
+  transform: translateX(-50%);
+  /* 44 px es el minimo de un blanco tactil: mas chico, se falla con el pulgar. */
+  width: 44px;
+  height: 44px;
+  font-size: 13px;
 }
 
-body[data-touch="true"] .hud-corner--br { bottom: auto; top: calc(116px + env(safe-area-inset-top)); }
-body[data-touch="true"] #hud-audio { display: none; }
+/*
+ * HUD tactil compacto (ADR 0024): una columna fina arriba a la izquierda con la
+ * vida, los contadores y el nivel, y las ranuras como dos iconos arriba a la
+ * derecha. Abajo no hay nada del HUD: esas esquinas son de los pulgares.
+ */
+#hud[data-variant="compact"] {
+  font-size: 10px;
+  letter-spacing: 0.05em;
+}
 
+#hud[data-variant="compact"] .hud-corner--tl {
+  padding: calc(6px + env(safe-area-inset-top)) 0 0 calc(6px + env(safe-area-inset-left));
+  gap: 3px;
+  max-width: 46vw;
+}
+
+#hud[data-variant="compact"] .hud-corner--tr {
+  padding: calc(6px + env(safe-area-inset-top)) calc(6px + env(safe-area-inset-right)) 0 0;
+  gap: 3px;
+  align-items: flex-end;
+}
+
+#hud[data-variant="compact"] .hud-panel {
+  padding: 4px 6px;
+  border-radius: 3px;
+  background: rgba(10, 10, 15, 0.5);
+  box-shadow: none;
+}
+
+#hud[data-variant="compact"] .hud-label { font-size: 7px; letter-spacing: 0.12em; }
+#hud[data-variant="compact"] .hud-value { font-size: 10px; }
+#hud[data-variant="compact"] .hud-number { font-size: 13px; text-shadow: none; }
+
+/* Vida y escudo en una fila: dos barras cortas ocupan menos alto que dos bloques. */
+#hud[data-variant="compact"] .hud-panel--status {
+  display: flex;
+  flex-direction: row;
+  gap: 8px;
+}
+
+#hud[data-variant="compact"] .hud-metric { width: 82px; gap: 2px; }
+#hud[data-variant="compact"] .hud-row--counters { gap: 3px; }
+
+#hud[data-variant="compact"] .hud-panel--counter {
+  min-width: 0;
+  flex-direction: row;
+  align-items: baseline;
+  gap: 4px;
+}
+
+#hud[data-variant="compact"] .hud-panel--level { min-width: 0; width: 100%; gap: 2px; }
+#hud[data-variant="compact"] #hud-xp-text { font-size: 8px; }
+#hud[data-variant="compact"] #hud-horde,
+#hud[data-variant="compact"] #hud-combo { font-size: 8px; letter-spacing: 0.12em; }
+
+#hud[data-variant="compact"] #hud-buffs { gap: 2px; width: 100%; }
+#hud[data-variant="compact"] .hud-buff { grid-template-columns: 1fr 30px; gap: 4px; }
+#hud[data-variant="compact"] .hud-buff-name { font-size: 7px; letter-spacing: 0.08em; }
+
+/* Ranuras: dos iconos de lectura. El cambio de Arma vive en el pulgar derecho. */
+#hud[data-variant="compact"] .hud-slots {
+  flex-direction: row;
+  gap: 4px;
+  pointer-events: none;
+}
+
+#hud[data-variant="compact"] .hud-slot {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  min-width: 0;
+  padding: 0;
+  border-radius: 4px;
+  cursor: default;
+}
+
+#hud[data-variant="compact"] .hud-slot-name,
+#hud[data-variant="compact"] .hud-slot-key { display: none; }
+#hud[data-variant="compact"] .hud-slot-art { width: 30px; height: 30px; }
+
+#hud[data-variant="compact"] .hud-slot-cd {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  bottom: 3px;
+  height: 2px;
+}
+
+/*
+ * En un telefono el alto manda: la fila de pulgares se achica para que el HUD y el
+ * campo se repartan la pantalla. Los tamanos viven en el CSS justamente para que
+ * esta media query gane (un estilo inline en #touch la pisaba).
+ */
 @media (max-height: 520px) {
-  #touch { --nd-stick: 44px; --nd-fire: 36px; }
-  #touch-stick-aim { bottom: calc(112px + env(safe-area-inset-bottom)); }
-  body[data-touch="true"] .hud-corner--bl { top: calc(92px + env(safe-area-inset-top)); }
+  #touch { --nd-stick: 46px; --nd-fire: 38px; --nd-swap: 28px; }
+  #hud[data-variant="compact"] .hud-metric { width: 74px; }
+  #hud[data-variant="compact"] .hud-corner--tl { max-width: 42vw; }
+}
+
+/* En vertical hay alto de sobra: la columna se ensancha y todo respira. */
+@media (orientation: portrait) {
+  #hud[data-variant="compact"] .hud-corner--tl { max-width: 62vw; }
+  #hud[data-variant="compact"] .hud-metric { width: 96px; }
+  /* Pausa se corre al hueco entre el HUD y las ranuras: en el centro lo pisaba. */
+  #touch-pause {
+    left: auto;
+    right: calc(94px + env(safe-area-inset-right));
+    transform: none;
+  }
 }
 
 /* ------------------------------------------------------- Accesibilidad --- */
@@ -917,12 +1082,6 @@ body[data-touch="true"] #hud-audio { display: none; }
 .hud-buff.is-expiring .hud-buff-fill { background: var(--nd-magenta); }
 .hud-buff.is-expiring .hud-buff-name { color: var(--nd-magenta); }
 
-/*
- * En tactil las ranuras de arma ya suben bajo la vida y ahora hay fichas debajo: se
- * corren para abajo para que no se pisen. Siguen lejos de los pulgares.
- */
-body[data-touch="true"] .hud-corner--bl { top: calc(196px + env(safe-area-inset-top)); }
-body[data-touch="true"] .hud-corner--br { top: calc(214px + env(safe-area-inset-top)); }
 /* ------------------------------------------ Perfil de la Horda -------- */
 
 /* Aparece solo mientras dura el asalto: explica por que llegan todos iguales. */
@@ -977,63 +1136,43 @@ body[data-touch="true"] .hud-corner--br { top: calc(214px + env(safe-area-inset-
   text-shadow: 0 0 14px rgba(255, 62, 200, 0.45);
 }
 
-/* --------------------------------------------------- Rotacion tactil ----- */
+/* ------------------------------------------ Pantallas en el telefono ---- */
 
 /*
- * Capa de rotacion: z-index por encima de cualquier overlay porque en portrait
- * el juego no se puede jugar y nada de abajo deberia poder tocarse.
+ * Un telefono en horizontal tiene 375 px de alto y la barra de Safari se come
+ * otros ~100: las Pantallas tienen que entrar sin scroll escondido. Los margenes
+ * y las grillas se achican con el alto, no solo con el ancho, porque el alto es
+ * el que falta (ADR 0024).
  */
-#rotate {
-  position: fixed;
-  inset: 0;
-  z-index: 9999;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  background: radial-gradient(circle at 50% 40%, rgba(12, 14, 22, 0.99), #04050a);
-  font-family: var(--nd-font);
-  color: var(--nd-ink);
-  text-align: center;
-  touch-action: none;
-  -webkit-user-select: none;
-  user-select: none;
+@media (max-height: 560px), (max-width: 560px) {
+  .overlay { padding: 8px; }
+  .overlay-panel {
+    padding: 12px 14px;
+    gap: 8px;
+    max-height: 100%;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .overlay-title { font-size: 15px; letter-spacing: 0.14em; }
+  .overlay-kicker, .overlay-hint { font-size: 8px; letter-spacing: 0.16em; }
+  .nd-button { padding: 8px 12px; font-size: 10px; }
+  .levelup-list { gap: 6px; }
+  .levelup-card { grid-template-columns: 22px 1fr; gap: 8px; padding: 7px 9px; }
+  .levelup-key { width: 20px; height: 20px; font-size: 10px; }
+  .levelup-name { font-size: 11px; }
+  .levelup-blurb { font-size: 9px; line-height: 1.3; }
+  .menu-title { font-size: clamp(22px, 7vw, 34px); }
+  .menu-subtitle { font-size: 9px; letter-spacing: 0.3em; }
+  .menu-weapons { grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 6px; }
+  .pause-actions { gap: 6px; }
+  .settings-row { grid-template-columns: 62px 1fr auto; gap: 6px; }
+  .shop-row { padding: 6px 0; }
+  .shop-name { font-size: 11px; }
 }
 
-#rotate[hidden] { display: none !important; }
-
-.rotate-panel { display: flex; flex-direction: column; align-items: center; gap: 14px; }
-
-.rotate-icon {
-  font-size: 54px;
-  line-height: 1;
-  color: var(--nd-cyan);
-  text-shadow: 0 0 24px rgba(57, 230, 255, 0.7);
-  animation: rotate-hint 2.4s ease-in-out infinite;
-}
-
-.rotate-title {
-  margin: 0;
-  font-size: 17px;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: var(--nd-cyan);
-  text-shadow: 0 0 18px rgba(57, 230, 255, 0.5);
-}
-
-.rotate-hint {
-  margin: 0;
-  font-size: 11px;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--nd-dim);
-}
-
-@keyframes rotate-hint {
-  0%, 60% { transform: rotate(0deg); }
-  85%, 100% { transform: rotate(90deg); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .rotate-icon { animation: none; }
+/* En vertical el panel puede ocupar el ancho: no hay franja lateral que cuidar. */
+@media (orientation: portrait) and (max-width: 560px) {
+  .overlay { padding: 10px; }
+  .overlay-panel { width: 100%; }
+  .menu-weapons { grid-template-columns: 1fr 1fr; }
 }

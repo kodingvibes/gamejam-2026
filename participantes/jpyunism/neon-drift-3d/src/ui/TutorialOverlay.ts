@@ -5,11 +5,13 @@
  * conoce `game/` ni `systems/`. Es una pieza de DOM tonta que el Juego muestra
  * y actualiza cuando el Run avanza.
  *
- * Vive arriba al centro, entre las dos esquinas del HUD, y no bloquea el juego:
- * el contenedor no recibe puntero y solo el boton de cerrar lo hace.
+ * Vive arriba al centro en escritorio y abajo al centro en tactil, en el hueco que
+ * dejan los pulgares. No bloquea el juego: el contenedor no recibe puntero y solo
+ * el boton de cerrar lo hace.
  */
 
 import { el, mount, withId } from "./dom";
+import { TouchControls } from "./TouchControls";
 
 export interface TutorialGoals {
   move: boolean;
@@ -61,6 +63,27 @@ const STYLE = `
 
 /* El juego esconde capas con hidden, nunca con display. */
 #tutorial[hidden] { display: none !important; }
+
+/*
+ * En tactil la tarjeta se mueve: arriba al centro viven el HUD compacto y el
+ * boton de Pausa, y abajo al centro esta el unico hueco que no toca ningun pulgar.
+ */
+body[data-touch="true"] #tutorial {
+  top: auto;
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  width: min(280px, 50vw);
+  padding: 8px 26px 9px 9px;
+  font-size: 10px;
+}
+
+/* En vertical sobra alto: la tarjeta se queda bajo el HUD, fuera del alcance del dedo. */
+@media (orientation: portrait) {
+  body[data-touch="true"] #tutorial {
+    top: calc(124px + env(safe-area-inset-top));
+    bottom: auto;
+    width: min(300px, 78vw);
+  }
+}
 
 #tutorial .nd-tutorial-kicker {
   margin: 0;
@@ -216,9 +239,14 @@ export class TutorialOverlay {
       return { row, state };
     };
 
-    const move = buildRow("move", "Muevete con WASD");
+    // En tactil el teclado no existe: los objetivos nombran el control que hay.
+    const touch = TouchControls.shouldMount();
+    const move = buildRow("move", touch ? "Muevete con el stick izquierdo" : "Muevete con WASD");
     const kills = buildRow("kills", "Mata 3 Enemigos");
-    const swap = buildRow("swap", "Cambia de arma con Q");
+    const swap = buildRow(
+      "swap",
+      touch ? "Cambia de Arma con el boton de al lado de FIRE" : "Cambia de arma con Q",
+    );
 
     root.append(close, kicker, list);
     mount(root);

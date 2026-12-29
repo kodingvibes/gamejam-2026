@@ -30,8 +30,16 @@ export class CameraRig {
 
   resize(width: number, height: number): void {
     const aspect = Math.max(width, 1) / Math.max(height, 1);
-    this.halfHeight = Math.max(CAMERA.halfHeight, CAMERA.minHalfWidth / aspect);
-    this.halfWidth = this.halfHeight * aspect;
+    // Radio visible constante (ADR 0024): el eje corto muestra siempre lo mismo, asi
+    // vertical y horizontal se juegan con la misma dificultad. En horizontal manda el
+    // alto y el ancho se estira; en vertical manda el ancho minimo y el alto se estira.
+    if (aspect >= 1) {
+      this.halfHeight = Math.max(CAMERA.halfHeight, CAMERA.minHalfWidth / aspect);
+      this.halfWidth = this.halfHeight * aspect;
+    } else {
+      this.halfWidth = Math.max(CAMERA.minHalfWidth, CAMERA.halfHeight * aspect);
+      this.halfHeight = this.halfWidth / aspect;
+    }
     this.camera.left = -this.halfWidth;
     this.camera.right = this.halfWidth;
     this.camera.top = this.halfHeight;

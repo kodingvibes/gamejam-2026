@@ -397,10 +397,16 @@ export class Game {
     });
 
     this.input = new Input(this.renderer.domElement);
-    this.hud = new Hud({
-      onSwapWeapon: () => this.swapWeapon(),
-      onToggleMute: () => this.toggleMute(),
-    });
+    // El HUD sabe desde el arranque si la capa tactil va a existir: el armado compacto
+    // se construye asi, no se reacomoda despues (ADR 0024).
+    const touchLayer = TouchControls.shouldMount();
+    this.hud = new Hud(
+      {
+        onSwapWeapon: () => this.swapWeapon(),
+        onToggleMute: () => this.toggleMute(),
+      },
+      { compact: touchLayer },
+    );
     // Capa de impacto: los numeros de dano y las barras de vida se dibujan en pantalla,
     // no en el canvas, porque escalarlos con la camara los haria ilegibles.
     const hitLayer = document.createElement("div");
@@ -417,7 +423,7 @@ export class Game {
     this.gameOverOverlay = new GameOverOverlay(this.meta);
     this.shopOverlay = new ShopOverlay(this.meta);
     this.settingsOverlay = new SettingsOverlay(this.audio, this.controls);
-    if (TouchControls.shouldMount()) this.mountTouch();
+    if (touchLayer) this.mountTouch();
 
     this.enemyContext = {
       player: this.player.position,
@@ -624,7 +630,21 @@ export class Game {
     this.updateTutorial();
     this.updateThreats();
     this.touch?.setDashCooling(this.time < this.dashReadyAt);
+    this.syncTouchArms();
     this.syncHudState();
+  }
+
+  /**
+   * Los dos botones de movilidad del pulgar derecho: la Esquiva se apaga mientras
+   * enfria y el cambio de Arma muestra que Arma entra con su anillo de Relevo. Sin
+   * esto, el HUD tactil pierde las dos unicas esperas que el jugador necesita ver.
+   */
+  private syncTouchArms(): void {
+    const touch = this.touch;
+    if (touch === null) return;
+    const next = this.arsenal.weapons[this.arsenal.activeIndex === 0 ? 1 : 0];
+    touch.setSwapTarget(next.id);
+    touch.setSwapCooldown(Math.max(0, this.hotSwapReadyAt - this.time), COMBO.hotSwapCooldown);
   }
 
   private syncHudState(): void {
@@ -1525,7 +1545,8 @@ export class Game {
     this.tutorialSwapped = false;
     this.tutorialShown = !this.controls.current.tutorialDone;
     if (this.tutorialShown) this.tutorial.show();
-    if (this.controls.showHints) this.keyHints.show();
+    // En tactil los chips de teclado sobran: WASD y Q no existen con dedos.
+    if (this.controls.showHints && this.touch === null) this.keyHints.show();
     else this.keyHints.hide();
     this.threats.setEnabled(this.controls.current.threatArrows);
     this.tempShield = false;

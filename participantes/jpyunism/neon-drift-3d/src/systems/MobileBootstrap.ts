@@ -4,8 +4,8 @@
  *
  * Las dos cosas fallan seguido —iOS no abre fullscreen desde un gesto sintetico y
  * el lock existe sobre todo en Chrome Android con fullscreen activo— y ninguna es
- * requisito para jugar. Por eso el fallo es silencioso: el RotateOverlay avisa y
- * el juego sigue igual, en vez de pelear con el navegador del jugador.
+ * requisito para jugar: vertical tambien se juega (ADR 0024), asi que el fallo es
+ * silencioso en vez de pelear con el navegador del jugador.
  */
 
 /** true con dedo de verdad. El override ?touch=1 no entra: en escritorio nunca. */

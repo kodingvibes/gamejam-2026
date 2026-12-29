@@ -31,8 +31,12 @@ La forma de darle intención al **Jugador**: teclado y mouse en escritorio, **T�
 _Avoid_: input, mandos, esquema de control
 
 **Táctil**:
-La capa de sticks y botones que aparece sobre el **Run** cuando el dispositivo tiene dedo: **Stick** de marcha a la izquierda, **Stick** de **Apuntado** a la derecha, **FIRE**, cambio de **Arma** y **Pausa**.
+La capa de sticks y botones que aparece sobre el **Run** cuando el dispositivo tiene dedo: **Stick** de marcha a la izquierda, **Stick** de **Apuntado** a la derecha, **FIRE**, **Esquiva**, **Botón de Arma** y **Pausa**. Un **Run** se juega igual de bien en horizontal y en vertical.
 _Avoid_: controles móviles, joystick virtual, mobile
+
+**Botón de Arma**:
+El único control del cambio de **Arma** en **Táctil**: un botón redondo junto a **FIRE**, con el arte del **Arma** que entra y el anillo del **Hot-Swap**. Responde al apoyar el dedo, no al soltarlo, porque el pulgar izquierdo ya está ocupado moviendo.
+_Avoid_: botón de cambio, swap, alternar arma
 
 **Stick**:
 Círculo que toma el dedo donde apoya y mide el arrastre desde ahí, sin base fija en la pantalla; devuelve una dirección normalizada y se suelta al levantar el dedo.
@@ -57,8 +61,12 @@ Obstáculo sólido y cuadrado de la **Arena** que bloquea el paso del **Jugador*
 _Avoid_: columna, obstáculo, roca, muro
 
 **Cámara**:
-La vista ortográfica cenital que sigue al **Jugador** y se detiene en los bordes de la **Arena**, mostrando alrededor de 40×25 metros.
+La vista ortográfica cenital que sigue al **Jugador** y se detiene en los bordes de la **Arena**. Su encuadre conserva el **Radio visible** en las dos orientaciones.
 _Avoid_: vista, viewport, zoom
+
+**Radio visible**:
+La distancia alrededor del **Jugador** que la **Cámara** garantiza ver en cualquier dirección. Es el mismo en horizontal y en vertical, así que girar el teléfono no cambia cuánto aviso hay de lo que llega.
+_Avoid_: campo de visión, rango de cámara, distancia
 
 **Jugador**:
 La nave que controla la persona y la única fuente de daño hacia los **Enemigos**.
@@ -123,6 +131,10 @@ _Avoid_: oro, dinero, coins
 **HUD**:
 La capa de información de un **Run**: vida, **Escudo**, **Monedas**, **Oleada**, bajas, **Experiencia** y los dos slots de **Arma**.
 _Avoid_: interfaz, UI, overlay
+
+**HUD compacto**:
+El armado del **HUD** que se usa en **Táctil**: una columna fina con la vida, el **Escudo**, los contadores y el nivel, y las dos ranuras como iconos de lectura. Deja libres las esquinas de abajo, que son de los pulgares.
+_Avoid_: HUD móvil, HUD chico, HUD responsive
 
 **Feel**:
 La cualidad de un **Run** que la persona percibe como peso, respuesta y feedback, y que se valida jugando, no midiendo.

@@ -11,6 +11,12 @@ export interface HudActions {
   onToggleMute(): void;
 }
 
+/** El HUD tiene dos armados: el de escritorio y el compacto de dedo (ADR 0024). */
+export interface HudOptions {
+  /** true en tactil: una columna fina arriba a la izquierda y las ranuras como iconos. */
+  compact?: boolean;
+}
+
 /** Piso del pico de cooldown: evita dividir por cero en la primera espera. */
 const COOLDOWN_PEAK_MIN = 0.05;
 /** Por frame: el pico viejo se olvida y la barra no queda clavada. */
@@ -19,6 +25,8 @@ const COOLDOWN_PEAK_DECAY = 0.99;
 const SLOT_COUNT = 2;
 /** Fichas de Mejora que se muestran a la vez: las de rango mas alto primero. */
 const BUFF_SLOTS = 6;
+/** En tactil la columna no tiene altura para todas: las que se apagan se ven igual. */
+const BUFF_SLOTS_TOUCH = 3;
 /** Debajo de esta fraccion la ficha avisa que se esta apagando. */
 const BUFF_EXPIRING_RATIO = 0.25;
 
@@ -54,6 +62,11 @@ function bar(fillId: string, fillClass: string, trackClass = ""): [HTMLElement, 
  * centro, asi que cada bloque vive en una esquina: vida y escudo arriba a la
  * izquierda, contadores arriba a la derecha, armas abajo a la izquierda y el
  * estado de audio abajo a la derecha. Nada tapa al Jugador.
+ *
+ * En tactil el armado cambia (ADR 0024): las esquinas de abajo son de los
+ * pulgares, las ranuras se vuelven dos iconos sin texto arriba a la derecha y
+ * los contadores suben a una tira al lado de la vida. La bandeja de movilidad
+ * desaparece porque la Esquiva y el Relevo ya se leen en sus botones.
  */
 export class Hud {
   private readonly hpFill: HTMLElement;
@@ -66,7 +79,7 @@ export class Hud {
   private readonly kills: HTMLElement;
   private readonly level: HTMLElement;
   private readonly audio: HTMLButtonElement;
-  private readonly slots: HTMLButtonElement[] = [];
+  private readonly slots: HTMLElement[] = [];
   private readonly slotNames: HTMLElement[] = [];
   private readonly slotArts: HTMLImageElement[] = [];
   private readonly slotCooldowns: HTMLElement[] = [];
@@ -75,11 +88,14 @@ export class Hud {
   private readonly buffRows: Array<{ root: HTMLElement; fill: HTMLElement; name: HTMLElement }> = [];
   private readonly horde: HTMLElement;
   private readonly combo: HTMLElement;
-  private readonly dashFill: HTMLElement;
-  private readonly swapFill: HTMLElement;
+  /** En tactil la bandeja de movilidad no se arma: los botones ya la cuentan. */
+  private readonly dashFill: HTMLElement | null;
+  private readonly swapFill: HTMLElement | null;
 
-  constructor(actions: HudActions) {
+  constructor(actions: HudActions, options: HudOptions = {}) {
+    const compact = options.compact === true;
     const root = withId("div", "hud");
+    if (compact) root.dataset["variant"] = "compact";
 
     const [hpTrack, hpFill] = bar("hud-hp", "hud-fill--hp");
     const hpText = withId("span", "hud-hp-text", "hud-value");
@@ -92,7 +108,8 @@ export class Hud {
     // Fichas de Mejora temporizada: bajo la vida, donde no tapan al Jugador. Solo
     // aparecen las que tienen reloj; las permanentes no tienen nada que contar.
     const buffs = withId("div", "hud-buffs", "hud-buffs");
-    for (let index = 0; index < BUFF_SLOTS; index++) {
+    const buffSlots = compact ? BUFF_SLOTS_TOUCH : BUFF_SLOTS;
+    for (let index = 0; index < buffSlots; index++) {
       const name = el("span", "hud-buff-name");
       const fill = el("div", "hud-buff-fill");
       const track = el("div", "hud-buff-bar");
@@ -103,7 +120,6 @@ export class Hud {
       buffs.append(row);
       this.buffRows.push({ root: row, fill, name });
     }
-    const topLeft = stack("hud-corner hud-corner--tl", status, buffs);
 
     const wave = withId("span", "hud-wave", "hud-number");
     const kills = withId("span", "hud-kills", "hud-number");
@@ -127,9 +143,8 @@ export class Hud {
       xpTrack,
       stack("hud-row hud-row--between", el("span", "hud-label", "XP"), xpText),
     );
-    const topRight = stack("hud-corner hud-corner--tr", counters, horde, combo, levelBlock);
 
-    const slots = el("div", "hud-slots");
+    const slots = withId("div", "hud-slots", "hud-slots");
     for (let index = 0; index < SLOT_COUNT; index++) {
       const name = el("span", "hud-slot-name", "Ranura libre");
       const cooldown = el("span", "cooldown");
@@ -140,11 +155,17 @@ export class Hud {
       const art = el("img", "hud-slot-art");
       art.alt = "";
       art.hidden = true;
-      const slot = withId("button", "hud-slot-" + index, "hud-slot");
-      slot.type = "button";
-      slot.title = "Q cambia de arma";
+      // En tactil la ranura es un icono de lectura: el cambio de Arma vive en el boton
+      // del pulgar derecho, lejos del stick izquierdo (ADR 0024).
+      const slot = compact
+        ? withId("div", "hud-slot-" + index, "hud-slot hud-slot--icon")
+        : withId("button", "hud-slot-" + index, "hud-slot");
+      if (slot instanceof HTMLButtonElement) {
+        slot.type = "button";
+        slot.title = "Q cambia de arma";
+        slot.addEventListener("click", () => actions.onSwapWeapon());
+      }
       slot.append(el("span", "hud-slot-key", String(index + 1)), art, name, ready);
-      slot.addEventListener("click", () => actions.onSwapWeapon());
       slots.append(slot);
       this.slots.push(slot);
       this.slotNames.push(name);
@@ -152,25 +173,48 @@ export class Hud {
       this.slotCooldowns.push(cooldown);
       this.cooldownPeaks.push(COOLDOWN_PEAK_MIN);
     }
-    // Bandeja de movilidad: la Esquiva es la unica salida del cerco, asi que su espera
-    // tiene que verse. El relevo de Arma, igual: su bonus depende de estar listo.
-    const [dashTrack, dashFill] = bar("hud-dash", "hud-fill--shield", "hud-bar--thin");
-    const [swapTrack, swapFill] = bar("hud-swap", "hud-fill--xp", "hud-bar--thin");
-    const mobility = stack(
-      "hud-panel hud-panel--mobility",
-      stack("hud-metric", el("span", "hud-label", "Esquiva"), dashTrack),
-      stack("hud-metric", el("span", "hud-label", "Relevo"), swapTrack),
-    );
-    const bottomLeft = stack("hud-corner hud-corner--bl", mobility, slots);
 
     const audio = withId("button", "hud-audio", "hud-audio");
     audio.type = "button";
     audio.textContent = "M sonido on";
     audio.title = "M silencia la musica y los efectos";
     audio.addEventListener("click", () => actions.onToggleMute());
-    const bottomRight = stack("hud-corner hud-corner--br", audio);
 
-    root.append(topLeft, topRight, bottomLeft, bottomRight);
+    if (compact) {
+      // Una sola columna arriba a la izquierda: vida y escudo, contadores, nivel y
+      // fichas. Las ranuras quedan a la derecha, chiquitas y sin texto.
+      const topLeft = stack(
+        "hud-corner hud-corner--tl hud-corner--compact",
+        status,
+        counters,
+        levelBlock,
+        horde,
+        combo,
+        buffs,
+      );
+      const topRight = stack("hud-corner hud-corner--tr hud-corner--slots", slots);
+      root.append(topLeft, topRight);
+      this.dashFill = null;
+      this.swapFill = null;
+    } else {
+      const topLeft = stack("hud-corner hud-corner--tl", status, buffs);
+      const topRight = stack("hud-corner hud-corner--tr", counters, horde, combo, levelBlock);
+      // Bandeja de movilidad: la Esquiva es la unica salida del cerco, asi que su espera
+      // tiene que verse. El relevo de Arma, igual: su bonus depende de estar listo.
+      const [dashTrack, dashFill] = bar("hud-dash", "hud-fill--shield", "hud-bar--thin");
+      const [swapTrack, swapFill] = bar("hud-swap", "hud-fill--xp", "hud-bar--thin");
+      const mobility = stack(
+        "hud-panel hud-panel--mobility",
+        stack("hud-metric", el("span", "hud-label", "Esquiva"), dashTrack),
+        stack("hud-metric", el("span", "hud-label", "Relevo"), swapTrack),
+      );
+      const bottomLeft = stack("hud-corner hud-corner--bl", mobility, slots);
+      const bottomRight = stack("hud-corner hud-corner--br", audio);
+      root.append(topLeft, topRight, bottomLeft, bottomRight);
+      this.dashFill = dashFill;
+      this.swapFill = swapFill;
+    }
+
     mount(root);
 
     this.hpFill = hpFill;
@@ -185,8 +229,6 @@ export class Hud {
     this.audio = audio;
     this.horde = horde;
     this.combo = combo;
-    this.dashFill = dashFill;
-    this.swapFill = swapFill;
   }
 
   update(snapshot: RunSnapshot): void {
@@ -201,9 +243,14 @@ export class Hud {
     setText(this.level, String(snapshot.level));
     this.updateSlot(0, snapshot);
     this.updateSlot(1, snapshot);
-    // Listo se dibuja lleno: es una recarga, no un gasto.
-    setWidthPercent(this.dashFill, readyFraction(snapshot.dashRemaining, snapshot.dashCooldown));
-    setWidthPercent(this.swapFill, readyFraction(snapshot.swapRemaining, snapshot.swapCooldown));
+    // Listo se dibuja lleno: es una recarga, no un gasto. En tactil esta bandeja no
+    // existe: la Esquiva y el Relevo se leen en sus propios botones.
+    if (this.dashFill !== null) {
+      setWidthPercent(this.dashFill, readyFraction(snapshot.dashRemaining, snapshot.dashCooldown));
+    }
+    if (this.swapFill !== null) {
+      setWidthPercent(this.swapFill, readyFraction(snapshot.swapRemaining, snapshot.swapCooldown));
+    }
     this.updateBuffs(snapshot);
     // El perfil de la Horda se anuncia mientras dura: explica por que llegan todos iguales.
     this.horde.hidden = snapshot.horde === null;
