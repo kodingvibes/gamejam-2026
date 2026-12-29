@@ -64,26 +64,6 @@ const STYLE = `
 /* El juego esconde capas con hidden, nunca con display. */
 #tutorial[hidden] { display: none !important; }
 
-/*
- * En tactil la tarjeta se mueve: arriba al centro viven el HUD compacto y el
- * boton de Pausa, y abajo al centro esta el unico hueco que no toca ningun pulgar.
- */
-body[data-touch="true"] #tutorial {
-  top: auto;
-  bottom: calc(10px + env(safe-area-inset-bottom));
-  width: min(280px, 50vw);
-  padding: 8px 26px 9px 9px;
-  font-size: 10px;
-}
-
-/* En vertical sobra alto: la tarjeta se queda bajo el HUD, fuera del alcance del dedo. */
-@media (orientation: portrait) {
-  body[data-touch="true"] #tutorial {
-    top: calc(124px + env(safe-area-inset-top));
-    bottom: auto;
-    width: min(300px, 78vw);
-  }
-}
 
 #tutorial .nd-tutorial-kicker {
   margin: 0;
@@ -181,6 +161,38 @@ body[data-touch="true"] #tutorial {
   #tutorial {
     padding: 9px 30px 10px 10px;
     font-size: 10.5px;
+  }
+}
+
+/*
+ * Debajo del ancho de quiebre el HUD se arma compacto y el boton de Pausa se queda
+ * con el centro de arriba: ahi la tarjeta ya no entra. Baja al hueco de abajo, que
+ * en tactil no toca ningun pulgar y sin dedo queda por encima de los chips de teclas.
+ */
+@media (max-width: 720px) {
+  #tutorial {
+    top: auto;
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    width: min(280px, 52vw);
+    font-size: 10px;
+  }
+
+  body:not([data-touch="true"]) #tutorial {
+    bottom: calc(52px + env(safe-area-inset-bottom));
+  }
+}
+
+/*
+ * En vertical sobra alto: la tarjeta se queda bajo el HUD, fuera del alcance del dedo.
+ * La regla repite el selector de "sin dedo" porque, si no, su bottom le gana y la
+ * tarjeta queda estirada entre los dos bordes.
+ */
+@media (orientation: portrait) and (max-width: 720px) {
+  #tutorial,
+  body:not([data-touch="true"]) #tutorial {
+    top: calc(124px + env(safe-area-inset-top));
+    bottom: auto;
+    width: min(300px, 78vw);
   }
 }
 

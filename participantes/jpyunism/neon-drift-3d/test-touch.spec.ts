@@ -1,6 +1,6 @@
 import { devices, expect, test } from "@playwright/test";
 import type { CDPSession, Page } from "@playwright/test";
-import { readState } from "./test-helpers";
+import { hudReport, readState } from "./test-helpers";
 
 /*
  * Gate tactil: emula un telefono con touch real (CDP) y verifica la capa de
@@ -11,6 +11,9 @@ import { readState } from "./test-helpers";
 test.use({ ...devices["iPhone 13"], browserName: "chromium" });
 
 type Point = { x: number; y: number };
+
+/** El iPhone 13 emulado es portrait; el Port se juega en horizontal (y en vertical). */
+const LANDSCAPE = { width: 844, height: 390 } as const;
 
 const touchEvent = async (cdp: CDPSession, type: string, points: Point[]): Promise<void> => {
   await cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : points });
@@ -38,84 +41,10 @@ const tap = async (page: Page, selector: string): Promise<void> => {
   await touchEvent(cdp, "touchEnd", []);
 };
 
-/*
- * Geometria de la interfaz tactil: lo que el gate mide y lo que el bug de iPhone
- * rompio (ADR 0024). Un HUD grande o un boton tapado no rompen ningun test de
- * conducta, asi que se mide: area, solapes, tamano de blanco y centro libre.
- */
-interface HudReport {
-  hudPercent: number;
-  overlaps: { hud: string; control: string; px: number }[];
-  smallTargets: string[];
-  center: string;
-  variant: string | null;
-}
-
-const hudReport = async (page: Page): Promise<HudReport> =>
-  page.evaluate(() => {
-    const vw = document.documentElement.clientWidth;
-    const vh = document.documentElement.clientHeight;
-    const box = (sel: string): { x: number; y: number; w: number; h: number } | null => {
-      const node = document.querySelector(sel);
-      if (node === null) return null;
-      const rect = node.getBoundingClientRect();
-      if (rect.width === 0 || rect.height === 0) return null;
-      return { x: rect.x, y: rect.y, w: rect.width, h: rect.height };
-    };
-    const hudSelectors = [
-      "#hud .hud-panel--status",
-      "#hud .hud-row--counters",
-      "#hud .hud-panel--level",
-      "#hud .hud-panel--mobility",
-      "#hud-slots",
-      "#hud-buffs",
-      "#hud-horde",
-      "#hud-combo",
-    ];
-    const controlSelectors = [
-      "#touch-stick-move",
-      "#touch-stick-aim",
-      "#touch-fire",
-      "#touch-swap",
-      "#touch-dash",
-      "#touch-pause",
-    ];
-    let hudArea = 0;
-    const hudBoxes: { sel: string; box: { x: number; y: number; w: number; h: number } }[] = [];
-    for (const sel of hudSelectors) {
-      const found = box(sel);
-      if (found === null) continue;
-      hudArea += found.w * found.h;
-      hudBoxes.push({ sel, box: found });
-    }
-    const overlaps: { hud: string; control: string; px: number }[] = [];
-    const smallTargets: string[] = [];
-    for (const sel of controlSelectors) {
-      const control = box(sel);
-      if (control === null) continue;
-      if (Math.min(control.w, control.h) < 44) smallTargets.push(sel);
-      for (const hud of hudBoxes) {
-        const x = Math.max(0, Math.min(hud.box.x + hud.box.w, control.x + control.w) - Math.max(hud.box.x, control.x));
-        const y = Math.max(0, Math.min(hud.box.y + hud.box.h, control.y + control.h) - Math.max(hud.box.y, control.y));
-        const px = x * y;
-        if (px > 0) overlaps.push({ hud: hud.sel, control: sel, px });
-      }
-    }
-    const centerNode = document.elementFromPoint(vw / 2, vh / 2);
-    return {
-      hudPercent: (hudArea / (vw * vh)) * 100,
-      overlaps,
-      smallTargets,
-      center: centerNode === null ? "" : centerNode.tagName,
-      variant: document.querySelector("#hud")?.getAttribute("data-variant") ?? null,
-    };
-  });
-
-/** El iPhone 13 emulado es portrait; el Port se juega en horizontal. */
-const LANDSCAPE = { width: 844, height: 390 } as const;
 
 const bootTouch = async (page: Page): Promise<void> => {
-  // Sin esto la capa de rotacion tapa el canvas y ningun toque llega al juego.
+  // El iPhone 13 emulado es portrait; se prueba en horizontal, que es como se juega
+  // el Port en un telefono (vertical tambien se juega, y tiene su propio caso).
   await page.setViewportSize(LANDSCAPE);
   await page.goto("/?touch=1");
   await page.waitForFunction(() => window.__NEON_DRIFT_READY__ === true, null, { timeout: 30000 });

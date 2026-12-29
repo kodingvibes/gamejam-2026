@@ -15,6 +15,8 @@ export interface HudActions {
 export interface HudOptions {
   /** true en tactil: una columna fina arriba a la izquierda y las ranuras como iconos. */
   compact?: boolean;
+  /** true solo con dedo: las ranuras pasan a ser de lectura y no hay boton de audio. */
+  touch?: boolean;
 }
 
 /** Piso del pico de cooldown: evita dividir por cero en la primera espera. */
@@ -69,6 +71,7 @@ function bar(fillId: string, fillClass: string, trackClass = ""): [HTMLElement, 
  * desaparece porque la Esquiva y el Relevo ya se leen en sus botones.
  */
 export class Hud {
+  private readonly root: HTMLElement;
   private readonly hpFill: HTMLElement;
   private readonly shieldFill: HTMLElement;
   private readonly hpText: HTMLElement;
@@ -94,8 +97,10 @@ export class Hud {
 
   constructor(actions: HudActions, options: HudOptions = {}) {
     const compact = options.compact === true;
+    const touch = options.touch === true;
     const root = withId("div", "hud");
     if (compact) root.dataset["variant"] = "compact";
+    root.dataset["touch"] = touch ? "true" : "false";
 
     const [hpTrack, hpFill] = bar("hud-hp", "hud-fill--hp");
     const hpText = withId("span", "hud-hp-text", "hud-value");
@@ -157,9 +162,10 @@ export class Hud {
       art.hidden = true;
       // En tactil la ranura es un icono de lectura: el cambio de Arma vive en el boton
       // del pulgar derecho, lejos del stick izquierdo (ADR 0024).
-      const slot = compact
-        ? withId("div", "hud-slot-" + index, "hud-slot hud-slot--icon")
-        : withId("button", "hud-slot-" + index, "hud-slot");
+      const slotClass = compact ? "hud-slot hud-slot--icon" : "hud-slot";
+      const slot = touch
+        ? withId("div", "hud-slot-" + index, slotClass)
+        : withId("button", "hud-slot-" + index, slotClass);
       if (slot instanceof HTMLButtonElement) {
         slot.type = "button";
         slot.title = "Q cambia de arma";
@@ -193,6 +199,9 @@ export class Hud {
         buffs,
       );
       const topRight = stack("hud-corner hud-corner--tr hud-corner--slots", slots);
+      // Sin dedo el audio y el cambio de Arma siguen siendo botones: la ventana es
+      // angosta, no un telefono, y la persona tiene mouse.
+      if (!touch) topRight.append(audio);
       root.append(topLeft, topRight);
       this.dashFill = null;
       this.swapFill = null;
@@ -217,6 +226,7 @@ export class Hud {
 
     mount(root);
 
+    this.root = root;
     this.hpFill = hpFill;
     this.shieldFill = shieldFill;
     this.hpText = hpText;
@@ -260,6 +270,11 @@ export class Hud {
     if (snapshot.comboMultiplier > 1) {
       setText(this.combo, "Racha ×" + snapshot.comboMultiplier.toFixed(1) + " · " + snapshot.combo);
     }
+  }
+
+  /** Suelta el nodo cuando la ventana cruza el ancho de quiebre y el armado ya no aplica. */
+  destroy(): void {
+    this.root.remove();
   }
 
   setAudio(muted: boolean): void {

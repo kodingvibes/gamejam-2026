@@ -519,6 +519,14 @@ export const TOUCH = {
   swapDiameter: 64,
 } as const;
 
+/**
+ * Interfaz. Debajo de este ancho el HUD se arma compacto aunque no haya dedo: una
+ * ventana angosta rompe igual que un telefono, y el armado es otro, no un estilo.
+ */
+export const HUD = {
+  compactMaxWidth: 720,
+} as const;
+
 /** Una Evolucion de Arma: transformacion exclusiva de un Arma del Loadout. */
 export interface WeaponEvolution {
   id: string;

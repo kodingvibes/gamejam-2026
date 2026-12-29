@@ -963,7 +963,21 @@ body[data-touch="true"]:not([data-screen="run"]) #touch { display: none; }
 #hud[data-variant="compact"] .hud-slots {
   flex-direction: row;
   gap: 4px;
+  /* Con dedo las ranuras son de lectura y el toque tiene que pasar al stick. */
   pointer-events: none;
+}
+
+/* Sin dedo (ventana angosta con mouse) siguen siendo botones: se pueden tocar. */
+#hud[data-variant="compact"][data-touch="false"] .hud-slots { pointer-events: auto; }
+#hud[data-variant="compact"][data-touch="false"] .hud-slot { cursor: pointer; }
+
+/* El audio, cuando existe en compacto, cuelga debajo de las ranuras. */
+#hud[data-variant="compact"] .hud-audio {
+  min-width: 0;
+  width: 84px;
+  padding: 3px 4px;
+  font-size: 7px;
+  letter-spacing: 0.08em;
 }
 
 #hud[data-variant="compact"] .hud-slot {
